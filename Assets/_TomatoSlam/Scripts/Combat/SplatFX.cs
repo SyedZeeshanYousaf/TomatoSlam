@@ -1,0 +1,105 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace TomatoSlam
+{
+    /// <summary>
+    /// Cheap tomato effects built from primitives: ground/wall splats (pooled) and a juice burst.
+    /// Swap for decals and particle systems later without touching gameplay code.
+    /// </summary>
+    public static class SplatFX
+    {
+        const int MaxSurfaceSplats = 220;
+
+        static readonly Queue<GameObject> SurfaceSplats = new Queue<GameObject>();
+        static Transform container;
+        static Material fallbackMaterial;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics()
+        {
+            SurfaceSplats.Clear();
+            container = null;
+            fallbackMaterial = null;
+        }
+
+        public static Material Resolve(Material material)
+        {
+            if (material != null) return material;
+            if (fallbackMaterial == null)
+            {
+                fallbackMaterial = new Material(Shader.Find("Universal Render Pipeline/Lit"))
+                {
+                    color = new Color(0.72f, 0.12f, 0.07f)
+                };
+            }
+            return fallbackMaterial;
+        }
+
+        public static GameObject CreateBlob(string name, Material material)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            go.name = name;
+            Object.Destroy(go.GetComponent<Collider>());
+            var r = go.GetComponent<Renderer>();
+            r.sharedMaterial = Resolve(material);
+            r.shadowCastingMode = ShadowCastingMode.Off;
+            return go;
+        }
+
+        static Transform Container
+        {
+            get
+            {
+                if (container == null) container = new GameObject("Splats").transform;
+                return container;
+            }
+        }
+
+        public static void SurfaceSplat(Vector3 point, Vector3 normal, Material material)
+        {
+            GameObject go = null;
+            if (SurfaceSplats.Count >= MaxSurfaceSplats) go = SurfaceSplats.Dequeue();
+            if (go == null)
+            {
+                go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                go.name = "Splat";
+                Object.Destroy(go.GetComponent<Collider>());
+                var r = go.GetComponent<Renderer>();
+                r.sharedMaterial = Resolve(material);
+                r.shadowCastingMode = ShadowCastingMode.Off;
+                go.transform.SetParent(Container, false);
+            }
+
+            float size = Random.Range(0.5f, 1.1f);
+            Quaternion rot = Quaternion.FromToRotation(Vector3.up, normal) * Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
+            go.transform.SetPositionAndRotation(point + normal * 0.012f, rot);
+            go.transform.localScale = new Vector3(size, 0.004f, size * Random.Range(0.65f, 1f));
+            SurfaceSplats.Enqueue(go);
+        }
+
+        public static void Burst(Vector3 point, Vector3 normal, Material material)
+        {
+            for (int i = 0; i < 6; i++)
+            {
+                var drop = CreateBlob("Juice", material);
+                drop.transform.position = point + normal * 0.05f;
+                drop.transform.localScale = Vector3.one * Random.Range(0.05f, 0.1f);
+                var rb = drop.AddComponent<Rigidbody>();
+                rb.mass = 0.01f;
+                rb.linearVelocity = (normal + Random.insideUnitSphere * 0.9f).normalized * Random.Range(2f, 4.5f);
+                Object.Destroy(drop, 0.7f);
+            }
+        }
+
+        public static void ClearAll()
+        {
+            while (SurfaceSplats.Count > 0)
+            {
+                var go = SurfaceSplats.Dequeue();
+                if (go != null) Object.Destroy(go);
+            }
+        }
+    }
+}
