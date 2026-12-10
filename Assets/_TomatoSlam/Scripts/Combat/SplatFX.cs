@@ -15,6 +15,7 @@ namespace TomatoSlam
         static readonly Queue<GameObject> SurfaceSplats = new Queue<GameObject>();
         static Transform container;
         static Material fallbackMaterial;
+        static Mesh sphereMesh, cylinderMesh;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics()
@@ -22,6 +23,8 @@ namespace TomatoSlam
             SurfaceSplats.Clear();
             container = null;
             fallbackMaterial = null;
+            sphereMesh = null;
+            cylinderMesh = null;
         }
 
         public static Material Resolve(Material material)
@@ -37,14 +40,22 @@ namespace TomatoSlam
             return fallbackMaterial;
         }
 
+        static Mesh PrimitiveMesh(PrimitiveType type)
+        {
+            var go = GameObject.CreatePrimitive(type);
+            var mesh = go.GetComponent<MeshFilter>().sharedMesh;
+            Object.Destroy(go);
+            return mesh;
+        }
+
+        static Mesh SphereMesh => sphereMesh != null ? sphereMesh : (sphereMesh = PrimitiveMesh(PrimitiveType.Sphere));
+        static Mesh CylinderMesh => cylinderMesh != null ? cylinderMesh : (cylinderMesh = PrimitiveMesh(PrimitiveType.Cylinder));
+
+        /// <summary>A juice blob without a renderer: all blobs are drawn together in one instanced draw call.</summary>
         public static GameObject CreateBlob(string name, Material material)
         {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            go.name = name;
-            Object.Destroy(go.GetComponent<Collider>());
-            var r = go.GetComponent<Renderer>();
-            r.sharedMaterial = Resolve(material);
-            r.shadowCastingMode = ShadowCastingMode.Off;
+            var go = new GameObject(name);
+            go.AddComponent<InstancedMember>().Set(SphereMesh, Resolve(material), false);
             return go;
         }
 
@@ -63,12 +74,8 @@ namespace TomatoSlam
             if (SurfaceSplats.Count >= MaxSurfaceSplats) go = SurfaceSplats.Dequeue();
             if (go == null)
             {
-                go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                go.name = "Splat";
-                Object.Destroy(go.GetComponent<Collider>());
-                var r = go.GetComponent<Renderer>();
-                r.sharedMaterial = Resolve(material);
-                r.shadowCastingMode = ShadowCastingMode.Off;
+                go = new GameObject("Splat");
+                go.AddComponent<InstancedMember>().Set(CylinderMesh, Resolve(material), false);
                 go.transform.SetParent(Container, false);
             }
 

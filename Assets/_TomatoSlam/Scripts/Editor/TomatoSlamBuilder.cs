@@ -16,15 +16,22 @@ namespace TomatoSlam.EditorTools
     {
         public const string Root = "Assets/_TomatoSlam";
         const string MaterialDir = Root + "/Art/Materials";
+        const string MeshDir = Root + "/Art/Meshes";
+        const string TextureDir = Root + "/Art/Textures";
         const string PrefabDir = Root + "/Prefabs";
         const string SceneDir = Root + "/Scenes";
         public const string ArenaScenePath = SceneDir + "/Arena.unity";
         public const string MenuScenePath = SceneDir + "/MainMenu.unity";
+        public const string SplashScenePath = SceneDir + "/Splash.unity";
 
         static readonly Color SkyColor = new Color(0.56f, 0.77f, 0.91f);
 
         static Shader litShader;
         static Shader unlitShader;
+
+        // Shared palette for all static scenery: the whole environment of a scene becomes 1 mesh + 1 material.
+        static MeshBaker.Palette envPalette;
+        static Material envPaletteMaterial;
 
         class Mats
         {
@@ -58,26 +65,32 @@ namespace TomatoSlam.EditorTools
 
                 Progress("Creating materials", 0.15f);
                 var m = CreateMaterials();
+                CreateEnvironmentPalette(m);
 
                 Progress("Building prefabs", 0.3f);
                 var tomato = BuildTomatoPrefab(m);
                 var crate = BuildCratePrefab(m);
-                GameObject fighter = null;
-                if (MixamoSetup.TryLoad(out var mixamo))
-                {
-                    Progress("Building animated fighter", 0.4f);
-                    fighter = BuildRiggedFighterPrefab(m, tomato, mixamo);
-                }
-                if (fighter == null) fighter = BuildFighterPrefab(m, tomato);
+                var fighter = BuildFighterPrefab(m, tomato);
 
                 Progress("Building Arena scene", 0.5f);
                 BuildArenaScene(m, fighter, crate);
+
+                Progress("Building Splash scene", 0.75f);
+                BuildSplashScene();
 
                 Progress("Building Main Menu scene", 0.8f);
                 BuildMenuScene(m, fighter, crate);
 
                 Progress("Project settings", 0.95f);
                 ConfigureBuildSettings();
+
+                // Online: build NetFighter / NetMatch prefabs when Photon Fusion is imported (lives in Network/Editor).
+                var netBuilder = System.Type.GetType("TomatoSlam.Net.NetPrefabBuilder, Assembly-CSharp-Editor");
+                if (netBuilder != null)
+                {
+                    Progress("Building network prefabs", 0.95f);
+                    netBuilder.GetMethod("Build")?.Invoke(null, null);
+                }
                 ConfigurePlayerSettings();
 
                 AssetDatabase.SaveAssets();
@@ -117,8 +130,8 @@ namespace TomatoSlam.EditorTools
             string[] folders =
             {
                 Root,
-                Root + "/Art", Root + "/Art/Materials", Root + "/Art/Models", Root + "/Art/Textures", Root + "/Animations",
-                Root + "/Audio", Root + "/Audio/Music", Root + "/Audio/SFX",
+                Root + "/Art", Root + "/Art/Materials", Root + "/Art/Meshes", Root + "/Art/Models", Root + "/Art/Textures",
+                Root + "/Audio", Root + "/Audio/Music", Root + "/Audio/SFX", Root + "/Audio/SFX/Splash",
                 Root + "/Prefabs", Root + "/Scenes", Root + "/Settings"
             };
             foreach (var f in folders) EnsureFolder(f);
@@ -178,6 +191,18 @@ namespace TomatoSlam.EditorTools
             };
         }
 
+        /// <summary>Every opaque coloured material gets a slot in one shared palette texture.</summary>
+        static void CreateEnvironmentPalette(Mats m)
+        {
+            envPalette = new MeshBaker.Palette();
+            foreach (var field in typeof(Mats).GetFields())
+            {
+                if (field.GetValue(m) is Material mat && MeshBaker.CanBake(mat)) envPalette.SlotFor(mat);
+            }
+            envPaletteMaterial = MeshBaker.CreatePaletteMaterial(envPalette,
+                TextureDir + "/Environment_Palette.asset", MaterialDir + "/Environment_Palette.mat", litShader);
+        }
+
         static Material Mat(string name, Color color, float smoothness, Shader shader = null)
         {
             shader = shader != null ? shader : litShader;
@@ -196,6 +221,27 @@ namespace TomatoSlam.EditorTools
             mat.SetColor("_BaseColor", color);
             if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", smoothness);
             mat.enableInstancing = true;
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        static Material GroundPaintMaterial()
+        {
+            var mat = Mat("Ground_TomatoPaint", new Color(0.74f, 0.08f, 0.03f), 0.88f);
+            GroundPaint.MakeTransparent(mat);
+            // Keep the normal-map + instancing shader variants in builds: the bubbly tomato pools use them.
+            mat.EnableKeyword("_NORMALMAP");
+            mat.enableInstancing = true;
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        static Material FloodMaterial()
+        {
+            var mat = Mat("Flood_TomatoJuice", Color.white, 0.95f);
+            GroundPaint.MakeTransparent(mat);
+            mat.EnableKeyword("_NORMALMAP");
+            mat.enableInstancing = false;
             EditorUtility.SetDirty(mat);
             return mat;
         }
@@ -236,6 +282,25 @@ namespace TomatoSlam.EditorTools
             return go;
         }
 
+        /// <summary>Every AudioClip in a folder (sorted by name).</summary>
+        static AudioClip[] LoadClips(string folder)
+        {
+            if (!AssetDatabase.IsValidFolder(folder)) return new AudioClip[0];
+            var guids = AssetDatabase.FindAssets("t:AudioClip", new[] { folder });
+            var paths = new System.Collections.Generic.List<string>();
+            foreach (var g in guids) paths.Add(AssetDatabase.GUIDToAssetPath(g));
+            paths.Sort();
+            var clips = new System.Collections.Generic.List<AudioClip>();
+            foreach (var p in paths)
+            {
+                var c = AssetDatabase.LoadAssetAtPath<AudioClip>(p);
+                if (c != null) clips.Add(c);
+            }
+            if (clips.Count == 0)
+                Debug.Log("[Tomato Slam] No splash sounds found. Put .wav/.mp3/.ogg files in " + folder + " and run Build Everything.");
+            return clips.ToArray();
+        }
+
         static GameObject SavePrefab(GameObject go, string name)
         {
             string path = $"{PrefabDir}/{name}.prefab";
@@ -256,7 +321,17 @@ namespace TomatoSlam.EditorTools
             rb.interpolation = RigidbodyInterpolation.Interpolate;
             rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
 
-            go.AddComponent<Tomato>().Configure(m.Splat);
+            // Tomato + stem -> one mesh, drawn GPU-instanced (all flying tomatoes = 1 draw call).
+            var tomatoPalette = new MeshBaker.Palette();
+            var tomatoMesh = MeshBaker.BakeStatic(go.transform, tomatoPalette, MeshDir + "/Tomato.asset");
+            var tomatoMat = MeshBaker.CreatePaletteMaterial(tomatoPalette,
+                TextureDir + "/Tomato_Palette.asset", MaterialDir + "/Tomato_Palette.mat", litShader);
+            MeshBaker.PruneEmpty(go.transform);
+            go.AddComponent<InstancedMember>().Set(tomatoMesh, tomatoMat, true);
+
+            var tomatoComp = go.AddComponent<Tomato>();
+            tomatoComp.Configure(m.Splat);
+            tomatoComp.ConfigureSounds(LoadClips(Root + "/Audio/SFX/Splash"));
             return SavePrefab(go, "Tomato").GetComponent<Tomato>();
         }
 
@@ -283,6 +358,10 @@ namespace TomatoSlam.EditorTools
             return SavePrefab(root, "TomatoCrate");
         }
 
+        /// <summary>
+        /// The blocky dummy, built from primitives on simple pivots (torso, head, shoulders, hips)
+        /// so BlockyAnimator can swing the limbs Roblox-style. No skeleton or animation clips.
+        /// </summary>
         static GameObject BuildFighterPrefab(Mats m, Tomato tomatoPrefab)
         {
             var root = new GameObject("Fighter");
@@ -295,32 +374,45 @@ namespace TomatoSlam.EditorTools
             cc.skinWidth = 0.04f;
             cc.slopeLimit = 45f;
 
-            // Placeholder body. Replace "Visual" with a real character model later; keep it a child of Fighter.
+            // Visual > Torso (pivot at the hips) > Head (neck), ArmL/ArmR (shoulders); Visual > LegL/LegR (hips)
             Transform visual = new GameObject("Visual").transform;
             visual.SetParent(root.transform, false);
+            Transform torso = Pivot("Torso", visual, new Vector3(0f, 0.84f, 0f));
+            Transform head = Pivot("Head", torso, new Vector3(0f, 1.58f, 0f));
+            Transform armL = Pivot("ArmL", torso, new Vector3(-0.34f, 1.5f, 0f));
+            Transform armR = Pivot("ArmR", torso, new Vector3(0.34f, 1.5f, 0f));
+            Transform legL = Pivot("LegL", visual, new Vector3(-0.11f, 0.84f, 0f));
+            Transform legR = Pivot("LegR", visual, new Vector3(0.11f, 0.84f, 0f));
 
+            Renderer wristL = null, wristR = null, sleeveL = null, sleeveR = null;
             for (int s = -1; s <= 1; s += 2)
             {
                 string side = s < 0 ? "L" : "R";
-                Prim(PrimitiveType.Cube, "Leg" + side, visual, new Vector3(0.11f * s, 0.44f, 0f), new Vector3(0.16f, 0.8f, 0.18f), m.Pants, false);
-                Prim(PrimitiveType.Cube, "Shoe" + side, visual, new Vector3(0.11f * s, 0.05f, 0.04f), new Vector3(0.18f, 0.1f, 0.28f), m.Shoes, false);
-                Prim(PrimitiveType.Sphere, "Hand" + side, visual, new Vector3(0.4f * s, 0.86f, 0f), Vector3.one * 0.14f, m.Skin, false);
-                Prim(PrimitiveType.Sphere, "Eye" + side, visual, new Vector3(0.07f * s, 1.8f, 0.16f), Vector3.one * 0.05f, m.Eyes, false);
+                Transform arm = s < 0 ? armL : armR;
+                Transform leg = s < 0 ? legL : legR;
+
+                Prim(PrimitiveType.Cube, "Leg" + side, leg, Local(leg, new Vector3(0.11f * s, 0.44f, 0f)), new Vector3(0.16f, 0.8f, 0.18f), m.Pants, false);
+                Prim(PrimitiveType.Cube, "Shoe" + side, leg, Local(leg, new Vector3(0.11f * s, 0.05f, 0.04f)), new Vector3(0.18f, 0.1f, 0.28f), m.Shoes, false);
+
+                var sleeve = Prim(PrimitiveType.Capsule, "Sleeve" + side, arm, Local(arm, new Vector3(0.36f * s, 1.2f, 0f)), new Vector3(0.15f, 0.32f, 0.15f), m.Cloth, false, new Vector3(0f, 0f, 8f * s));
+                Prim(PrimitiveType.Sphere, "Hand" + side, arm, Local(arm, new Vector3(0.4f * s, 0.86f, 0f)), Vector3.one * 0.14f, m.Skin, false);
+                var wrist = Prim(PrimitiveType.Cylinder, "Wristband" + side, arm, Local(arm, new Vector3(0.395f * s, 0.95f, 0f)), new Vector3(0.15f, 0.03f, 0.15f), m.TeamBand, false);
+
+                Prim(PrimitiveType.Sphere, "Eye" + side, head, Local(head, new Vector3(0.07f * s, 1.8f, 0.16f)), Vector3.one * 0.05f, m.Eyes, false);
+
+                if (s < 0) { sleeveL = sleeve.GetComponent<Renderer>(); wristL = wrist.GetComponent<Renderer>(); }
+                else { sleeveR = sleeve.GetComponent<Renderer>(); wristR = wrist.GetComponent<Renderer>(); }
             }
 
-            var shirt = Prim(PrimitiveType.Capsule, "Shirt", visual, new Vector3(0f, 1.17f, 0f), new Vector3(0.56f, 0.4f, 0.36f), m.Cloth, false);
-            var sleeveL = Prim(PrimitiveType.Capsule, "SleeveL", visual, new Vector3(-0.36f, 1.2f, 0f), new Vector3(0.15f, 0.32f, 0.15f), m.Cloth, false, new Vector3(0f, 0f, -8f));
-            var sleeveR = Prim(PrimitiveType.Capsule, "SleeveR", visual, new Vector3(0.36f, 1.2f, 0f), new Vector3(0.15f, 0.32f, 0.15f), m.Cloth, false, new Vector3(0f, 0f, 8f));
-            var wristL = Prim(PrimitiveType.Cylinder, "WristbandL", visual, new Vector3(-0.395f, 0.95f, 0f), new Vector3(0.15f, 0.03f, 0.15f), m.TeamBand, false);
-            var wristR = Prim(PrimitiveType.Cylinder, "WristbandR", visual, new Vector3(0.395f, 0.95f, 0f), new Vector3(0.15f, 0.03f, 0.15f), m.TeamBand, false);
+            var shirt = Prim(PrimitiveType.Capsule, "Shirt", torso, Local(torso, new Vector3(0f, 1.17f, 0f)), new Vector3(0.56f, 0.4f, 0.36f), m.Cloth, false);
+            Prim(PrimitiveType.Sphere, "HeadBall", head, Local(head, new Vector3(0f, 1.78f, 0f)), Vector3.one * 0.34f, m.Skin, false);
+            Prim(PrimitiveType.Sphere, "Hair", head, Local(head, new Vector3(0f, 1.86f, -0.025f)), new Vector3(0.36f, 0.22f, 0.36f), m.Hair, false);
+            var headband = Prim(PrimitiveType.Cylinder, "Headband", head, Local(head, new Vector3(0f, 1.85f, 0f)), new Vector3(0.355f, 0.035f, 0.355f), m.TeamBand, false);
 
-            Prim(PrimitiveType.Sphere, "Head", visual, new Vector3(0f, 1.78f, 0f), Vector3.one * 0.34f, m.Skin, false);
-            Prim(PrimitiveType.Sphere, "Hair", visual, new Vector3(0f, 1.86f, -0.025f), new Vector3(0.36f, 0.22f, 0.36f), m.Hair, false);
-            var headband = Prim(PrimitiveType.Cylinder, "Headband", visual, new Vector3(0f, 1.85f, 0f), new Vector3(0.355f, 0.035f, 0.355f), m.TeamBand, false);
-
+            // The tomato leaves from the right hand, so it follows the throwing arm.
             Transform throwPoint = new GameObject("ThrowPoint").transform;
-            throwPoint.SetParent(root.transform, false);
-            throwPoint.localPosition = new Vector3(0.4f, 1.55f, 0.3f);
+            throwPoint.SetParent(armR, false);
+            throwPoint.localPosition = Local(armR, new Vector3(0.4f, 0.86f, 0f));
 
             var marker = Prim(PrimitiveType.Cylinder, "LandingMarker", root.transform, Vector3.zero, new Vector3(0.55f, 0.01f, 0.55f), m.Marker, false);
             marker.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
@@ -335,120 +427,34 @@ namespace TomatoSlam.EditorTools
             line.numCapVertices = 2;
             line.positionCount = 0;
             line.enabled = false;
+
+            // All body parts -> ONE skinned mesh bound to the pivots, ONE palette material (1 draw call per fighter).
+            var fighterPalette = new MeshBaker.Palette();
+            int clothSlot = fighterPalette.SlotFor(m.Cloth);
+            int teamSlot = fighterPalette.SlotFor(m.TeamBand);
+            Transform[] bones = { visual, torso, head, armL, armR, legL, legR };
+            var body = MeshBaker.BakeSkinned(root.transform, visual, bones, visual.GetComponentsInChildren<MeshRenderer>(true),
+                fighterPalette, null, MeshDir + "/Fighter_Body.asset");
+            var fighterMat = MeshBaker.CreatePaletteMaterial(fighterPalette,
+                TextureDir + "/Fighter_Palette.asset", MaterialDir + "/Fighter_Palette.mat", litShader);
+            body.sharedMaterial = fighterMat;
+            var palette = root.AddComponent<PaletteRenderer>();
+            palette.Configure(body, fighterMat, fighterPalette.Colors.ToArray());
 
             var member = root.AddComponent<TeamMember>();
-            member.SetTeamRenderers(new[] { headband.GetComponent<Renderer>(), wristL.GetComponent<Renderer>(), wristR.GetComponent<Renderer>() });
-
-            root.AddComponent<CharacterMotor>();
-
-            root.AddComponent<RednessHealth>().Configure(
-                new[] { shirt.GetComponent<Renderer>(), sleeveL.GetComponent<Renderer>(), sleeveR.GetComponent<Renderer>() },
-                visual, m.Splat);
-
-            root.AddComponent<TomatoThrower>().Configure(tomatoPrefab, throwPoint);
-            root.AddComponent<TrajectoryPreview>().Configure(marker.transform);
-
-            root.AddComponent<PlayerController>().enabled = false;
-            root.AddComponent<BotBrain>().enabled = false;
-
-            return SavePrefab(root, "Fighter");
-        }
-
-        /// <summary>
-        /// The original blocky dummy, same size and shape, built on a dummy-proportioned humanoid
-        /// skeleton (DummyRig) so the Mixamo animations move it.
-        /// </summary>
-        static GameObject BuildRiggedFighterPrefab(Mats m, Tomato tomatoPrefab, MixamoSetup.Assets mixamo)
-        {
-            var root = new GameObject("Fighter");
-
-            var cc = root.AddComponent<CharacterController>();
-            cc.height = 1.9f;
-            cc.radius = 0.32f;
-            cc.center = new Vector3(0f, 0.95f, 0f);
-            cc.stepOffset = 0.35f;
-            cc.skinWidth = 0.04f;
-            cc.slopeLimit = 45f;
-
-            var rig = DummyRig.Build(root.transform, mixamo.Controller);
-            Transform B(HumanBodyBones b) => rig[b];
-
-            var cloth = new System.Collections.Generic.List<Renderer>();
-            var teamParts = new System.Collections.Generic.List<Renderer>();
-
-            // Shirt: same 0.56 x 0.8 x 0.36 body as the dummy (y 0.78 to 1.58)
-            var shirt = Prim(PrimitiveType.Capsule, "Shirt", null, Vector3.zero, new Vector3(0.56f, 0.4f, 0.36f), m.Cloth, false);
-            Attach(shirt, B(HumanBodyBones.Spine), new Vector3(0f, 1.17f, 0f));
-            cloth.Add(shirt.GetComponent<Renderer>());
-
-            for (int s = 0; s < 2; s++)
-            {
-                bool left = s == 0;
-                float side = left ? -1f : 1f;
-                string n = left ? "L" : "R";
-                Transform upperArm = B(left ? HumanBodyBones.LeftUpperArm : HumanBodyBones.RightUpperArm);
-                Transform lowerArm = B(left ? HumanBodyBones.LeftLowerArm : HumanBodyBones.RightLowerArm);
-                Transform hand = B(left ? HumanBodyBones.LeftHand : HumanBodyBones.RightHand);
-                Transform upperLeg = B(left ? HumanBodyBones.LeftUpperLeg : HumanBodyBones.RightUpperLeg);
-                Transform lowerLeg = B(left ? HumanBodyBones.LeftLowerLeg : HumanBodyBones.RightLowerLeg);
-                Transform foot = B(left ? HumanBodyBones.LeftFoot : HumanBodyBones.RightFoot);
-
-                // Long white sleeves (0.15 thick, like the dummy), split at the elbow so they bend
-                cloth.Add(Limb("UpperSleeve" + n, upperArm, DummyRig.UpperArm(side) - new Vector3(0.04f * side, 0f, 0f), DummyRig.LowerArm(side), 0.16f, 0.16f, m.Cloth).GetComponent<Renderer>());
-                cloth.Add(Limb("LowerSleeve" + n, lowerArm, DummyRig.LowerArm(side), DummyRig.Hand(side) - new Vector3(0.05f * side, 0f, 0f), 0.15f, 0.15f, m.Cloth).GetComponent<Renderer>());
-
-                var band = Prim(PrimitiveType.Cylinder, "Wristband" + n, null, Vector3.zero, new Vector3(0.15f, 0.03f, 0.15f), m.TeamBand, false);
-                band.transform.SetPositionAndRotation(root.transform.TransformPoint(DummyRig.Hand(side) - new Vector3(0.07f * side, 0f, 0f)), Quaternion.Euler(0f, 0f, 90f));
-                band.transform.SetParent(lowerArm, true);
-                teamParts.Add(band.GetComponent<Renderer>());
-
-                Attach(Prim(PrimitiveType.Sphere, "Hand" + n, null, Vector3.zero, Vector3.one * 0.14f, m.Skin, false), hand, DummyRig.Hand(side) + new Vector3(0.03f * side, 0f, 0f));
-
-                // Blocky navy legs (0.16 x 0.18) and white shoes, like the dummy
-                Box("Thigh" + n, upperLeg, DummyRig.UpperLeg(side) + Vector3.up * 0.02f, DummyRig.LowerLeg(side), 0.16f, 0.18f, m.Pants);
-                Box("Shin" + n, lowerLeg, DummyRig.LowerLeg(side), DummyRig.Foot(side) - Vector3.up * 0.04f, 0.15f, 0.17f, m.Pants);
-                var shoe = Prim(PrimitiveType.Cube, "Shoe" + n, null, Vector3.zero, new Vector3(0.18f, 0.1f, 0.28f), m.Shoes, false);
-                Attach(shoe, foot, new Vector3(0.11f * side, 0.05f, 0.04f));
-            }
-
-            // Head, same as the dummy
-            Transform head = B(HumanBodyBones.Head);
-            Attach(Prim(PrimitiveType.Sphere, "Head", null, Vector3.zero, Vector3.one * 0.34f, m.Skin, false), head, new Vector3(0f, 1.78f, 0f));
-            Attach(Prim(PrimitiveType.Sphere, "Hair", null, Vector3.zero, new Vector3(0.36f, 0.22f, 0.36f), m.Hair, false), head, new Vector3(0f, 1.86f, -0.025f));
-            Attach(Prim(PrimitiveType.Sphere, "EyeL", null, Vector3.zero, Vector3.one * 0.05f, m.Eyes, false), head, new Vector3(-0.07f, 1.8f, 0.16f));
-            Attach(Prim(PrimitiveType.Sphere, "EyeR", null, Vector3.zero, Vector3.one * 0.05f, m.Eyes, false), head, new Vector3(0.07f, 1.8f, 0.16f));
-            var headband = Prim(PrimitiveType.Cylinder, "Headband", null, Vector3.zero, new Vector3(0.355f, 0.035f, 0.355f), m.TeamBand, false);
-            Attach(headband, head, new Vector3(0f, 1.85f, 0f));
-            teamParts.Add(headband.GetComponent<Renderer>());
-
-            // Throw point in the right hand
-            Transform throwPoint = new GameObject("ThrowPoint").transform;
-            throwPoint.SetParent(B(HumanBodyBones.RightHand), false);
-
-            var marker = Prim(PrimitiveType.Cylinder, "LandingMarker", root.transform, Vector3.zero, new Vector3(0.55f, 0.01f, 0.55f), m.Marker, false);
-            marker.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
-            marker.SetActive(false);
-
-            var line = root.AddComponent<LineRenderer>();
-            line.useWorldSpace = true;
-            line.widthMultiplier = 0.045f;
-            line.sharedMaterial = m.Trajectory;
-            line.shadowCastingMode = ShadowCastingMode.Off;
-            line.receiveShadows = false;
-            line.numCapVertices = 2;
-            line.positionCount = 0;
-            line.enabled = false;
-
-            root.AddComponent<TeamMember>().SetTeamRenderers(teamParts.ToArray());
+            member.SetTeamRenderers(new Renderer[0]);
+            member.ConfigurePalette(palette, teamSlot);
             root.AddComponent<CharacterMotor>();
 
             var health = root.AddComponent<RednessHealth>();
-            health.Configure(cloth.ToArray(), rig.Root, m.Splat);
-            health.ConfigureRig(B(HumanBodyBones.Spine), new Vector2(0.85f, 1.55f), new Vector2(0.27f, 0.18f), !mixamo.HasFall);
+            health.Configure(new Renderer[0], visual, m.Splat);
+            health.ConfigurePalette(palette, clothSlot);
+            // Splats stick to the torso so they move with it; the whole body tips over when out.
+            health.ConfigureRig(torso, new Vector2(0.85f, 1.55f), new Vector2(0.27f, 0.18f), true);
 
             root.AddComponent<TomatoThrower>().Configure(tomatoPrefab, throwPoint);
             root.AddComponent<TrajectoryPreview>().Configure(marker.transform);
-            root.AddComponent<FighterAnimator>().Configure(rig.Animator);
+            root.AddComponent<BlockyAnimator>().Configure(torso, head, armL, armR, legL, legR);
 
             root.AddComponent<PlayerController>().enabled = false;
             root.AddComponent<BotBrain>().enabled = false;
@@ -456,40 +462,18 @@ namespace TomatoSlam.EditorTools
             return SavePrefab(root, "Fighter");
         }
 
-        /// <summary>A capsule from a to b (fighter space), parented to a bone.</summary>
-        static GameObject Limb(string name, Transform bone, Vector3 a, Vector3 b, float width, float depth, Material mat)
+        /// <summary>An empty pivot at a fighter-space position.</summary>
+        static Transform Pivot(string name, Transform parent, Vector3 fighterSpacePosition)
         {
-            var go = Prim(PrimitiveType.Capsule, name, null, Vector3.zero, Vector3.one, mat, false);
-            Place(go, bone, a, b, new Vector3(width, 0f, depth), true);
-            return go;
+            var t = new GameObject(name).transform;
+            t.SetParent(parent, false);
+            t.position = parent.root.TransformPoint(fighterSpacePosition);
+            return t;
         }
 
-        /// <summary>A box from a to b (fighter space), parented to a bone.</summary>
-        static GameObject Box(string name, Transform bone, Vector3 a, Vector3 b, float width, float depth, Material mat)
-        {
-            var go = Prim(PrimitiveType.Cube, name, null, Vector3.zero, Vector3.one, mat, false);
-            Place(go, bone, a, b, new Vector3(width, 0f, depth), false);
-            return go;
-        }
-
-        static void Place(GameObject go, Transform bone, Vector3 a, Vector3 b, Vector3 size, bool capsule)
-        {
-            Transform fighter = bone.root;
-            Vector3 wa = fighter.TransformPoint(a), wb = fighter.TransformPoint(b);
-            Vector3 dir = wb - wa;
-            float len = Mathf.Max(0.05f, dir.magnitude);
-            go.transform.SetPositionAndRotation((wa + wb) * 0.5f, Quaternion.FromToRotation(Vector3.up, dir / len));
-            float y = capsule ? len * 0.5f + Mathf.Min(size.x, size.z) * 0.25f : len;
-            go.transform.localScale = new Vector3(size.x, y, size.z);
-            go.transform.SetParent(bone, true);
-        }
-
-        /// <summary>Places a part at a fighter-space position and parents it to a bone.</summary>
-        static void Attach(GameObject go, Transform bone, Vector3 fighterSpacePosition)
-        {
-            go.transform.position = bone.root.TransformPoint(fighterSpacePosition);
-            go.transform.SetParent(bone, true);
-        }
+        /// <summary>Converts a fighter-space position to the pivot's local space (all pivots are unrotated and unscaled).</summary>
+        static Vector3 Local(Transform pivot, Vector3 fighterSpacePosition) =>
+            pivot.InverseTransformPoint(pivot.root.TransformPoint(fighterSpacePosition));
 
         // ------------------------------------------------------------------ scenes
 
@@ -557,6 +541,15 @@ namespace TomatoSlam.EditorTools
             PlaceCrate(cratePrefab, crates, new Vector3(-14.5f, 0f, 0f), 90f);
             PlaceCrate(cratePrefab, crates, new Vector3(14.5f, 0f, 0f), 90f);
 
+            // Batching: all scenery, spawn pads and crates -> 1 mesh, 1 material.
+            var merged = MeshBaker.MergeStatic("Environment_Merged", new[] { env, spawnRoot, crates }, envPalette, envPaletteMaterial,
+                MeshDir + "/Arena_Environment.asset");
+            // Runtime palette copy so the street can turn red during a round without touching the asset.
+            var streetPalette = merged.AddComponent<PaletteRenderer>();
+            streetPalette.Configure(merged.GetComponent<MeshRenderer>(), envPaletteMaterial, envPalette.Colors.ToArray());
+            MeshBaker.PruneEmpty(env);
+            MeshBaker.PruneEmpty(crates);
+
             var cam = CreateCamera(new Vector3(1f, 3f, -30f), new Vector3(8f, 0f, 0f));
             cam.gameObject.AddComponent<OverShoulderCamera>();
 
@@ -564,7 +557,29 @@ namespace TomatoSlam.EditorTools
             systems.AddComponent<MatchManager>().Configure(fighterPrefab.GetComponent<TeamMember>(), blue, yellow);
             new GameObject("HUD").AddComponent<HUD>();
 
+            // Street paint layer: missed tomatoes stain the ground and it fills up over the match.
+            var paint = new GameObject("GroundPaint");
+            paint.transform.position = Vector3.zero;
+            paint.AddComponent<GroundPaint>().Configure(new Vector2(64f, 90f), GroundPaintMaterial());
+
+            // Rising tomato-juice flood between the walls: slows fighters, depth = difficulty level.
+            var flood = new GameObject("TomatoFlood");
+            flood.transform.position = Vector3.zero;
+            var floodComp = flood.AddComponent<TomatoFlood>();
+            floodComp.Configure(new Vector2(64f, 90f), FloodMaterial());
+            floodComp.ConfigureStreet(streetPalette, new[] { envPalette.SlotFor(m.Cobble), envPalette.SlotFor(m.Curb) });
+
             EditorSceneManager.SaveScene(scene, ArenaScenePath);
+        }
+
+        /// <summary>Animated "Tomato Slam" splash (first scene of the build), then the main menu.</summary>
+        static void BuildSplashScene()
+        {
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var cam = CreateCamera(new Vector3(0f, 1f, -10f), Vector3.zero);
+            cam.backgroundColor = new Color(0.08f, 0.02f, 0.01f);
+            new GameObject("Splash").AddComponent<SplashScreen>();
+            EditorSceneManager.SaveScene(scene, SplashScenePath);
         }
 
         static void BuildMenuScene(Mats m, GameObject fighterPrefab, GameObject cratePrefab)
@@ -593,6 +608,11 @@ namespace TomatoSlam.EditorTools
             var fighter = (GameObject)PrefabUtility.InstantiatePrefab(fighterPrefab);
             fighter.name = "DisplayFighter";
             fighter.transform.SetPositionAndRotation(new Vector3(2.1f, 0f, 0f), Quaternion.Euler(0f, 205f, 0f));
+
+            MeshBaker.MergeStatic("Environment_Merged", new[] { env, crate.transform }, envPalette, envPaletteMaterial,
+                MeshDir + "/Menu_Environment.asset");
+            MeshBaker.PruneEmpty(env);
+            MeshBaker.PruneEmpty(crate.transform);
 
             CreateCamera(new Vector3(0f, 1.7f, -5.2f), new Vector3(6f, 0f, 0f));
             new GameObject("MainMenu").AddComponent<MainMenu>();
@@ -850,6 +870,7 @@ namespace TomatoSlam.EditorTools
         {
             EditorBuildSettings.scenes = new[]
             {
+                new EditorBuildSettingsScene(SplashScenePath, true),
                 new EditorBuildSettingsScene(MenuScenePath, true),
                 new EditorBuildSettingsScene(ArenaScenePath, true)
             };

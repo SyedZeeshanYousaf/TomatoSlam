@@ -1,0 +1,4 @@
+Splash sounds: "Squish Sounds Effects" by EZduzziteh
+Source: https://opengameart.org/content/squish-sounds-effects
+License: CC0 1.0 (public domain) - free for commercial use, no attribution required.
+Files: squish_01..06.mp3, squishpop.mp3, squishsplat_impact.mp3 (unmodified).

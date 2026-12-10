@@ -14,6 +14,8 @@ namespace TomatoSlam
     {
         [SerializeField] float mouseSensitivity = 0.1f;
         [SerializeField] float gamepadLookSpeed = 160f;
+        [Tooltip("On-screen controls: degrees of camera turn per 1080p-screen pixel dragged.")]
+        [SerializeField] float touchLookSensitivity = 0.13f;
 
         CharacterMotor motor;
         TomatoThrower thrower;
@@ -44,7 +46,7 @@ namespace TomatoSlam
         {
             cam = FindFirstObjectByType<OverShoulderCamera>();
             if (cam != null) cam.SetTarget(transform, true);
-            SetCursorLocked(true);
+            SetCursorLocked(!TouchInput.ShouldShow()); // touch controls need a free pointer
         }
 
         void OnDisable()
@@ -66,7 +68,14 @@ namespace TomatoSlam
                 Vector2 look = Vector2.zero;
                 if (mouseActive && mouse != null) look += mouse.delta.ReadValue() * mouseSensitivity;
                 if (pad != null) look += pad.rightStick.ReadValue() * (gamepadLookSpeed * Time.deltaTime);
+                look += TouchInput.ConsumeLook() * (touchLookSensitivity * 1080f / Mathf.Max(1, Screen.height));
                 cam.AddLook(look);
+            }
+
+            if (NetBridge.IsOnline && cam != null)
+            {
+                GatherOnline(keyboard, mouse, pad, mouseActive);
+                return;
             }
 
             if (!InputEnabled || !member.IsAlive || cam == null)
@@ -85,6 +94,7 @@ namespace TomatoSlam
                 if (keyboard.aKey.isPressed) move.x -= 1f;
             }
             if (pad != null) move += pad.leftStick.ReadValue();
+            move += TouchInput.Move;
             move = Vector2.ClampMagnitude(move, 1f);
 
             motor.MoveInput = cam.PlanarForward * move.y + cam.PlanarRight * move.x;
@@ -93,16 +103,16 @@ namespace TomatoSlam
             motor.TargetYaw = cam.Yaw;
 
             if ((keyboard != null && mouseActive && keyboard.spaceKey.wasPressedThisFrame) ||
-                (pad != null && pad.buttonSouth.wasPressedThisFrame))
+                (pad != null && pad.buttonSouth.wasPressedThisFrame) || TouchInput.JumpPressed)
                 motor.Jump();
 
             // Throwing
             bool firePressed = (mouseActive && mouse != null && mouse.leftButton.wasPressedThisFrame) ||
-                               (pad != null && pad.rightTrigger.wasPressedThisFrame);
+                               (pad != null && pad.rightTrigger.wasPressedThisFrame) || TouchInput.FirePressed;
             bool fireHeld = (mouseActive && mouse != null && mouse.leftButton.isPressed) ||
-                            (pad != null && pad.rightTrigger.isPressed);
+                            (pad != null && pad.rightTrigger.isPressed) || TouchInput.FireHeld;
             bool cancel = (mouseActive && mouse != null && mouse.rightButton.wasPressedThisFrame) ||
-                          (pad != null && pad.buttonEast.wasPressedThisFrame);
+                          (pad != null && pad.buttonEast.wasPressedThisFrame) || TouchInput.CancelPressed;
 
             if (firePressed) thrower.BeginCharge();
 
@@ -134,6 +144,61 @@ namespace TomatoSlam
             }
 
             cam.Aiming = thrower.IsCharging;
+        }
+
+        bool cancelledThisPress;
+
+        /// <summary>Online: only read the controls (the host applies them). Aim visuals stay local and instant.</summary>
+        void GatherOnline(Keyboard keyboard, Mouse mouse, Gamepad pad, bool mouseActive)
+        {
+            var s = LocalInput.State;
+
+            Vector2 move = Vector2.zero;
+            if (keyboard != null && mouseActive)
+            {
+                if (keyboard.wKey.isPressed) move.y += 1f;
+                if (keyboard.sKey.isPressed) move.y -= 1f;
+                if (keyboard.dKey.isPressed) move.x += 1f;
+                if (keyboard.aKey.isPressed) move.x -= 1f;
+            }
+            if (pad != null) move += pad.leftStick.ReadValue();
+            move += TouchInput.Move;
+            move = Vector2.ClampMagnitude(move, 1f);
+
+            s.Move = cam.PlanarForward * move.y + cam.PlanarRight * move.x;
+            s.Sprint = (keyboard != null && mouseActive && keyboard.leftShiftKey.isPressed) ||
+                       (pad != null && pad.leftStickButton.isPressed);
+            s.Yaw = cam.Yaw;
+
+            if ((keyboard != null && mouseActive && keyboard.spaceKey.wasPressedThisFrame) ||
+                (pad != null && pad.buttonSouth.wasPressedThisFrame) || TouchInput.JumpPressed) s.Jumps++;
+
+            bool firePressed = (mouseActive && mouse != null && mouse.leftButton.wasPressedThisFrame) ||
+                               (pad != null && pad.rightTrigger.wasPressedThisFrame) || TouchInput.FirePressed;
+            bool fireHeld = (mouseActive && mouse != null && mouse.leftButton.isPressed) ||
+                            (pad != null && pad.rightTrigger.isPressed) || TouchInput.FireHeld;
+            bool cancel = (mouseActive && mouse != null && mouse.rightButton.wasPressedThisFrame) ||
+                          (pad != null && pad.buttonEast.wasPressedThisFrame) || TouchInput.CancelPressed;
+
+            if (firePressed) { s.Fires++; cancelledThisPress = false; }
+            if (cancel) { s.Cancels++; cancelledThisPress = true; }
+            s.FireHeld = fireHeld;
+            s.Aim = cam.GetAimPoint(transform);
+            LocalInput.State = s;
+
+            var match = MatchManager.Instance;
+            bool canAct = member.IsAlive && match != null && match.State == MatchState.Playing;
+            bool aiming = canAct && fireHeld && !cancelledThisPress;
+            if (aiming && preview != null)
+            {
+                Vector3 v = Ballistics.SolveVelocity(thrower.ThrowOrigin, s.Aim, thrower.CurrentSpeed, Ballistics.Gravity);
+                preview.Show(thrower.ThrowOrigin, v, transform);
+            }
+            else if (preview != null)
+            {
+                preview.Hide();
+            }
+            cam.Aiming = aiming;
         }
 
         void StopActing()

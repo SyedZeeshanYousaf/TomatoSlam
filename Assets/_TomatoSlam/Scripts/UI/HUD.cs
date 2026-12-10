@@ -40,6 +40,7 @@ namespace TomatoSlam
         readonly List<Image> yellowPips = new List<Image>();
 
         Text bannerText, promptText, ammoText, rednessText;
+        Text missYouText, missAllText, floodText, roomText;
         RectTransform rednessFill;
 
         RectTransform crosshair;
@@ -56,6 +57,9 @@ namespace TomatoSlam
         readonly List<Text> feedTexts = new List<Text>();
 
         GameObject pausePanel, matchOverPanel;
+        Leaderboard leaderboard;
+        MobileControls mobile;
+        bool touchPauseOpen;
         Text matchOverTitle, matchOverScore;
 
         readonly Dictionary<TeamMember, NameTag> tags = new Dictionary<TeamMember, NameTag>();
@@ -104,6 +108,9 @@ namespace TomatoSlam
             damageFlash.raycastTarget = false;
             damageFlash.color = new Color(0.8f, 0.08f, 0.05f, 0f);
 
+            // Fiesta: papel picado across the top of the screen
+            UIFactory.CreateBunting("Bunting", root, 0f, 2300f, 46f);
+
             int pips = MatchManager.Instance != null ? MatchManager.Instance.PlayersPerTeam : 4;
             BuildTeamPanel(root, Team.Blue, new Vector2(0f, 1f), new Vector2(32f, -28f), pips, bluePips, out blueCountText);
             BuildTeamPanel(root, Team.Yellow, new Vector2(1f, 1f), new Vector2(-32f, -28f), pips, yellowPips, out yellowCountText);
@@ -138,10 +145,20 @@ namespace TomatoSlam
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 160f), new Vector2(1200f, 50f), true);
 
             BuildCrosshair(root);
+            BuildMissPanel(root);
+            roomText = UIFactory.CreateText("Room", root, "", 26, new Color(1f, 0.82f, 0.25f), TextAnchor.LowerLeft,
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(36f, 156f), new Vector2(420f, 34f), true);
             BuildRednessPanel(root);
             BuildAmmoPanel(root);
             BuildPausePanel(root);
             BuildMatchOverPanel(root);
+
+            leaderboard = gameObject.AddComponent<Leaderboard>();
+            leaderboard.Build(root);
+
+            // On-screen joystick + throw button (phones, tablets, touch screens, or forced on in the menu)
+            mobile = gameObject.AddComponent<MobileControls>();
+            mobile.Build(root, () => touchPauseOpen = true);
         }
 
         void BuildTeamPanel(Transform root, Team team, Vector2 anchor, Vector2 position, int pipCount,
@@ -188,6 +205,33 @@ namespace TomatoSlam
             }
         }
 
+        void BuildMissPanel(Transform root)
+        {
+            var panel = UIFactory.CreatePanel("MissPanel", root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -154f), new Vector2(560f, 108f));
+            missYouText = UIFactory.CreateText("You", panel.transform, "", 22, Color.white, TextAnchor.MiddleCenter,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -6f), new Vector2(500f, 32f));
+            floodText = UIFactory.CreateText("Flood", panel.transform, "", 22, new Color(1f, 0.55f, 0.4f), TextAnchor.MiddleCenter,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(540f, 32f));
+            missAllText = UIFactory.CreateText("All", panel.transform, "", 22, UIFactory.Cream, TextAnchor.MiddleCenter,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 6f), new Vector2(540f, 32f));
+        }
+
+        void UpdateMissPanel(TeamMember local)
+        {
+            var you = MatchStats.For(local);
+            missYouText.text = $"YOU  missed {you.Misses} of {you.Hits + you.Misses}  ({Mathf.RoundToInt(you.MissRatio * 100f)}%)";
+            var all = MatchStats.All;
+            float street = GroundPaint.Instance != null ? GroundPaint.Instance.Coverage : 0f;
+            var flood = TomatoFlood.Instance;
+            if (flood == null) floodText.text = "";
+            else if (!flood.Flooding && flood.Depth < 0.005f)
+                floodText.text = $"STREET TURNING RED {Mathf.RoundToInt(flood.StreetRedness * 100f)}%   ({GameSettings.Name(flood.ActiveDifficulty)})";
+            else
+                floodText.text = $"TOMATO FLOOD {Mathf.RoundToInt(flood.Depth * 100f)} cm   ({GameSettings.Name(flood.ActiveDifficulty)})";
+            missAllText.text = $"ALL  {all.OnGround} on the ground  ({Mathf.RoundToInt(all.MissRatio * 100f)}% miss)   STREET {Mathf.RoundToInt(street * 100f)}% RED";
+        }
+
         void BuildRednessPanel(Transform root)
         {
             var panel = UIFactory.CreatePanel("ShirtPanel", root, Vector2.zero, Vector2.zero, new Vector2(32f, 32f), new Vector2(420f, 110f));
@@ -225,7 +269,11 @@ namespace TomatoSlam
             UIFactory.CreateText("Title", overlay, "PAUSED", 96, Color.white, TextAnchor.MiddleCenter,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 170f), new Vector2(800f, 120f), true);
             UIFactory.CreateButton("Resume", overlay, "RESUME", new Vector2(0.5f, 0.5f), new Vector2(0f, 20f),
-                new Vector2(420f, 90f), UIFactory.TomatoRed, () => PlayerController.SetCursorLocked(true));
+                new Vector2(420f, 90f), UIFactory.TomatoRed, () =>
+                {
+                    if (TouchInput.Active) touchPauseOpen = false;
+                    else PlayerController.SetCursorLocked(true);
+                });
             UIFactory.CreateButton("Menu", overlay, "MAIN MENU", new Vector2(0.5f, 0.5f), new Vector2(0f, -90f),
                 new Vector2(420f, 80f), UIFactory.DarkButton, () => { if (match != null) match.QuitToMenu(); });
             pausePanel.SetActive(false);
@@ -235,17 +283,18 @@ namespace TomatoSlam
         {
             var overlay = UIFactory.Stretch("MatchOverPanel", root);
             var img = overlay.gameObject.AddComponent<Image>();
-            img.color = new Color(0f, 0f, 0f, 0.6f);
+            img.color = new Color(0.12f, 0.02f, 0.01f, 0.7f);
             matchOverPanel = overlay.gameObject;
 
-            matchOverTitle = UIFactory.CreateText("Title", overlay, "", 120, Color.white, TextAnchor.MiddleCenter,
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 200f), new Vector2(1400f, 150f), true);
-            matchOverScore = UIFactory.CreateText("Score", overlay, "", 40, UIFactory.Cream, TextAnchor.MiddleCenter,
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 90f), new Vector2(1400f, 60f));
-            UIFactory.CreateButton("Rematch", overlay, "REMATCH", new Vector2(0.5f, 0.5f), new Vector2(0f, -30f),
-                new Vector2(420f, 90f), UIFactory.TomatoRed, () => { if (match != null) match.Rematch(); });
-            UIFactory.CreateButton("Menu", overlay, "MAIN MENU", new Vector2(0.5f, 0.5f), new Vector2(0f, -140f),
-                new Vector2(420f, 80f), UIFactory.DarkButton, () => { if (match != null) match.QuitToMenu(); });
+            // Title on top, the leaderboard in the middle (drawn by Leaderboard), buttons at the bottom.
+            matchOverTitle = UIFactory.CreateHeading("Title", overlay, "", 110, Color.white, TextAnchor.MiddleCenter,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 455f), new Vector2(1400f, 130f));
+            matchOverScore = UIFactory.CreateText("Score", overlay, "", 32, UIFactory.Cream, TextAnchor.MiddleCenter,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 385f), new Vector2(1400f, 50f));
+            UIFactory.CreateButton("Rematch", overlay, "REMATCH", new Vector2(0.5f, 0.5f), new Vector2(-230f, -475f),
+                new Vector2(400f, 84f), UIFactory.TomatoRed, () => { if (match != null) match.Rematch(); });
+            UIFactory.CreateButton("Menu", overlay, "MAIN MENU", new Vector2(0.5f, 0.5f), new Vector2(230f, -475f),
+                new Vector2(400f, 84f), UIFactory.DarkButton, () => { if (match != null) match.QuitToMenu(); });
             matchOverPanel.SetActive(false);
         }
 
@@ -258,7 +307,7 @@ namespace TomatoSlam
 
             if (match.State != lastState)
             {
-                if (match.State == MatchState.Playing) slamBannerUntil = Time.time + 0.9f;
+                if (match.State == MatchState.Playing) slamBannerUntil = Time.time + 1.3f;
                 lastState = match.State;
             }
 
@@ -266,6 +315,8 @@ namespace TomatoSlam
             UpdateTopBar();
             UpdateBanner();
             UpdateLocalPlayer(local);
+            UpdateMissPanel(local);
+            roomText.text = NetBridge.IsOnline ? $"ROOM  {NetBridge.RoomCode}{(NetBridge.IsServer ? "   (you are host)" : "")}" : "";
             UpdateFeed();
             UpdateNameTags(local);
             UpdatePanels(local);
@@ -279,7 +330,7 @@ namespace TomatoSlam
             int seconds = Mathf.CeilToInt(match.TimeLeft);
             timerText.text = $"{seconds / 60}:{seconds % 60:00}";
             timerText.color = match.State == MatchState.Playing && seconds <= 10 ? UIFactory.TomatoRed : Color.white;
-            roundText.text = $"ROUND {match.Round}     {match.Wins(Team.Blue)} - {match.Wins(Team.Yellow)}";
+            roundText.text = $"RONDA {match.Round}     {match.Wins(Team.Blue)} - {match.Wins(Team.Yellow)}";
 
             FillPips(Team.Blue, bluePips, blueCountText);
             FillPips(Team.Yellow, yellowPips, yellowCountText);
@@ -306,19 +357,25 @@ namespace TomatoSlam
 
         void UpdateBanner()
         {
+            // Leaderboard pops up between rounds and at the end; the banner moves above it.
+            bool board = match.State == MatchState.RoundOver || match.State == MatchState.MatchOver;
+            if (leaderboard != null) leaderboard.AutoShow = board;
+            bannerText.rectTransform.anchoredPosition = board ? new Vector2(0f, 445f) : new Vector2(0f, 170f);
+            bannerText.fontSize = board ? 72 : 110;
+
             switch (match.State)
             {
                 case MatchState.Countdown:
-                    bannerText.text = Mathf.Max(1, Mathf.CeilToInt(match.CountdownLeft)).ToString();
-                    bannerText.color = Color.white;
+                    bannerText.text = $"¡{Mathf.Max(1, Mathf.CeilToInt(match.CountdownLeft))}!";
+                    bannerText.color = UIFactory.Cream;
                     break;
                 case MatchState.Playing:
-                    bannerText.text = Time.time < slamBannerUntil ? "SLAM!" : "";
-                    bannerText.color = new Color(1f, 0.82f, 0.25f);
+                    bannerText.text = Time.time < slamBannerUntil ? "¡A TOMATAZOS!" : "";
+                    bannerText.color = UIFactory.Saffron;
                     break;
                 case MatchState.RoundOver:
                     var w = match.LastRoundWinner;
-                    bannerText.text = w.HasValue ? $"{TeamInfo.GetName(w.Value)} WINS THE ROUND" : "DRAW";
+                    bannerText.text = w.HasValue ? $"¡OLÉ!  {TeamInfo.GetName(w.Value)} WINS THE ROUND" : "¡EMPATE!  DRAW";
                     bannerText.color = w.HasValue ? TeamInfo.GetLabelColor(w.Value) : Color.white;
                     break;
                 default:
@@ -446,17 +503,19 @@ namespace TomatoSlam
         void UpdatePanels(TeamMember local)
         {
             bool matchOver = match.State == MatchState.MatchOver;
-            pausePanel.SetActive(!matchOver && !PlayerController.CursorLocked);
+            bool paused = TouchInput.Active ? touchPauseOpen : !PlayerController.CursorLocked;
+            pausePanel.SetActive(!matchOver && paused);
+            if (mobile != null) mobile.Hidden = paused;
             matchOverPanel.SetActive(matchOver);
 
             if (matchOver && match.MatchWinner.HasValue)
             {
                 Team winner = match.MatchWinner.Value;
                 bool won = local != null && local.Team == winner;
-                matchOverTitle.text = won ? "YOU WIN!" : "YOU LOSE";
-                matchOverTitle.color = won ? new Color(1f, 0.82f, 0.25f) : Color.white;
+                matchOverTitle.text = won ? "¡VICTORIA!" : "¡DERROTA!";
+                matchOverTitle.color = won ? UIFactory.Saffron : UIFactory.Cream;
                 matchOverScore.text =
-                    $"TEAM {TeamInfo.GetName(winner)} WINS   {match.Wins(Team.Blue)} - {match.Wins(Team.Yellow)}";
+                    $"{(won ? "YOU WIN" : "YOU LOSE")}  ·  TEAM {TeamInfo.GetName(winner)} WINS  {match.Wins(Team.Blue)} - {match.Wins(Team.Yellow)}";
             }
         }
 

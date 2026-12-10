@@ -18,6 +18,10 @@ namespace TomatoSlam
         [Tooltip("Renderers tinted with the team colour (headband, wristbands). Shirts stay white so the red shows.")]
         [SerializeField] Renderer[] teamColorRenderers;
 
+        [Tooltip("Single-mesh fighters: the bands are a slot of this palette.")]
+        [SerializeField] PaletteRenderer palette;
+        [SerializeField] int teamSlot = -1;
+
         MaterialPropertyBlock block;
 
         public Team Team => team;
@@ -51,8 +55,16 @@ namespace TomatoSlam
         /// <summary>Editor/builder hook.</summary>
         public void SetTeamRenderers(Renderer[] renderers) => teamColorRenderers = renderers;
 
+        /// <summary>Editor/builder hook for palette (single-mesh) fighters.</summary>
+        public void ConfigurePalette(PaletteRenderer p, int slot)
+        {
+            palette = p;
+            teamSlot = slot;
+        }
+
         void ApplyTeamColor()
         {
+            if (palette != null && teamSlot >= 0) palette.SetColor(teamSlot, TeamColor);
             if (teamColorRenderers == null) return;
             if (block == null) block = new MaterialPropertyBlock();
 

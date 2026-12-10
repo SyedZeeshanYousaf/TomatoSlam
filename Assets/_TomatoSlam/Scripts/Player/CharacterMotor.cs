@@ -13,7 +13,10 @@ namespace TomatoSlam
         [Header("Speed")]
         [SerializeField] float walkSpeed = 4.6f;
         [SerializeField] float sprintSpeed = 7f;
-        [SerializeField] float acceleration = 14f;
+        [Tooltip("How fast you reach full speed. High = snappy Roblox-style starts.")]
+        [SerializeField] float acceleration = 30f;
+        [Tooltip("How fast you stop. High = no sliding when you let go of the keys.")]
+        [SerializeField] float deceleration = 45f;
         [SerializeField] float turnSpeed = 720f;
 
         [Header("Jump & gravity")]
@@ -30,9 +33,20 @@ namespace TomatoSlam
         public bool Sprint { get; set; }
         public float TargetYaw { get; set; }
         public float SpeedMultiplier { get; set; } = 1f;
+        /// <summary>Set by TomatoFlood: slower when wading through tomato juice.</summary>
+        public float WadeMultiplier { get; set; } = 1f;
+        /// <summary>Set by TomatoFlood: lower jumps in deep juice.</summary>
+        public float JumpMultiplier { get; set; } = 1f;
 
-        public Vector3 Velocity => planarVelocity + Vector3.up * verticalVelocity;
-        public bool IsGrounded => controller != null && controller.enabled && controller.isGrounded;
+        /// <summary>Online clients: the host moves this fighter; the motor only measures speed for animation.</summary>
+        public bool Puppet { get; set; }
+        bool puppetGrounded = true;
+        Vector3 puppetLastPos, puppetVelocity;
+
+        public Vector3 Velocity => Puppet ? puppetVelocity : planarVelocity + Vector3.up * verticalVelocity;
+        public bool IsGrounded => Puppet ? puppetGrounded : controller != null && controller.enabled && controller.isGrounded;
+
+        public void SetPuppetGrounded(bool grounded) => puppetGrounded = grounded;
 
         void Awake()
         {
@@ -44,6 +58,20 @@ namespace TomatoSlam
 
         void Update()
         {
+            if (Puppet)
+            {
+                float dt = Time.deltaTime;
+                if (dt > 0f)
+                {
+                    Vector3 p = transform.position;
+                    Vector3 v = (p - puppetLastPos) / dt;
+                    if (v.sqrMagnitude > 900f) v = Vector3.zero; // teleport
+                    puppetVelocity = Vector3.Lerp(puppetVelocity, v, 1f - Mathf.Exp(-12f * dt));
+                    puppetLastPos = p;
+                }
+                return;
+            }
+
             if (!controller.enabled)
             {
                 planarVelocity = Vector3.zero;
@@ -53,13 +81,14 @@ namespace TomatoSlam
 
             Vector3 move = MoveInput;
             move.y = 0f;
-            Vector3 desired = Vector3.ClampMagnitude(move, 1f) * ((Sprint ? sprintSpeed : walkSpeed) * SpeedMultiplier);
-            planarVelocity = Vector3.MoveTowards(planarVelocity, desired, acceleration * Time.deltaTime);
+            Vector3 desired = Vector3.ClampMagnitude(move, 1f) * ((Sprint ? sprintSpeed : walkSpeed) * SpeedMultiplier * WadeMultiplier);
+            float rate = desired.sqrMagnitude >= planarVelocity.sqrMagnitude ? acceleration : deceleration;
+            planarVelocity = Vector3.MoveTowards(planarVelocity, desired, rate * Time.deltaTime);
 
             if (controller.isGrounded)
             {
                 if (verticalVelocity < 0f) verticalVelocity = -2f;
-                if (jumpRequested) verticalVelocity = Mathf.Sqrt(2f * jumpHeight * -gravity);
+                if (jumpRequested) verticalVelocity = Mathf.Sqrt(2f * jumpHeight * JumpMultiplier * -gravity);
             }
             jumpRequested = false;
 
@@ -79,6 +108,8 @@ namespace TomatoSlam
             verticalVelocity = 0f;
             MoveInput = Vector3.zero;
             controller.enabled = true;
+            puppetLastPos = position;
+            NetBridge.Teleported?.Invoke(this, position, yaw);
         }
     }
 }

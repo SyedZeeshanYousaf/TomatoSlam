@@ -1,10 +1,11 @@
+using System;
 using UnityEngine;
 
 namespace TomatoSlam
 {
     /// <summary>
     /// Lets an animation decide the exact moment the tomato leaves the hand.
-    /// Implemented by FighterAnimator; without one, tomatoes launch instantly.
+    /// Implemented by BlockyAnimator; without one, tomatoes launch instantly.
     /// </summary>
     public interface IThrowAnimator
     {
@@ -21,6 +22,8 @@ namespace TomatoSlam
         [SerializeField] Transform throwPoint;
 
         [Header("Ammo")]
+        [Tooltip("TESTING: never run out of tomatoes. Turn off for real matches.")]
+        [SerializeField] bool infiniteAmmo = true;
         [SerializeField] int maxAmmo = 10;
         [SerializeField] float refillInterval = 0.25f;
 
@@ -28,7 +31,7 @@ namespace TomatoSlam
         [SerializeField] float minSpeed = 16f;
         [SerializeField] float maxSpeed = 28f;
         [SerializeField] float chargeTime = 0.8f;
-        [SerializeField] float cooldown = 0.35f;
+        [SerializeField] float cooldown = 0.2f;
         [Tooltip("Safety: launch anyway if the animation never reaches its release frame.")]
         [SerializeField] float maxReleaseDelay = 1f;
 
@@ -53,6 +56,12 @@ namespace TomatoSlam
         public float Charge { get; private set; }
         public bool NearCrate { get; private set; }
         public bool IsThrowing => hasPending;
+        public Tomato TomatoPrefab => tomatoPrefab;
+        public Collider[] OwnColliders => ownColliders;
+        public TeamMember Member => member;
+
+        /// <summary>A throw animation started (true = after a charge). Used to replicate the animation online.</summary>
+        public event Action<bool> ThrowStarted;
 
         public float CurrentSpeed => SpeedFor(Charge);
         public float SpeedFor(float charge) => Mathf.Lerp(minSpeed, maxSpeed, Mathf.Clamp01(charge));
@@ -77,8 +86,19 @@ namespace TomatoSlam
             Ammo = maxAmmo;
         }
 
+        /// <summary>Client: mirror the host's values for the HUD and animation.</summary>
+        public void ApplyRemote(int ammo, bool charging, float charge, bool nearCrate)
+        {
+            Ammo = ammo;
+            IsCharging = charging;
+            Charge = charge;
+            NearCrate = nearCrate;
+        }
+
         void Update()
         {
+            if (NetBridge.IsClientOnly) return; // the host owns ammo, charging and throwing
+
             if (IsCharging) Charge = Mathf.Min(1f, Charge + Time.deltaTime / chargeTime);
 
             if (hasPending && Time.time >= pendingDeadline) ReleaseFromAnimation();
@@ -128,6 +148,7 @@ namespace TomatoSlam
             }
 
             lastThrowTime = Time.time;
+            ThrowStarted?.Invoke(fromCharge);
 
             if (throwAnimator == null)
             {
@@ -156,9 +177,10 @@ namespace TomatoSlam
             if (Ammo <= 0) return;
             Vector3 origin = ThrowOrigin;
             Vector3 velocity = Ballistics.SolveVelocity(origin, target, SpeedFor(charge), Ballistics.Gravity);
-            Tomato tomato = Instantiate(tomatoPrefab, origin, Random.rotation);
+            Tomato tomato = Instantiate(tomatoPrefab, origin, UnityEngine.Random.rotation);
             tomato.Launch(velocity, member, baseRedness + fullChargeBonus * Mathf.Clamp01(charge), ownColliders);
-            Ammo--;
+            NetBridge.TomatoLaunched?.Invoke(this, origin, velocity);
+            if (!infiniteAmmo) Ammo--;
         }
 
         public void Refill()

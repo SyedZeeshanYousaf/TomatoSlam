@@ -83,8 +83,98 @@ namespace TomatoSlam
         void Start()
         {
             cam = FindFirstObjectByType<OverShoulderCamera>();
+            MatchStats.Reset();
+
+            if (NetBridge.IsOnline)
+            {
+                // Online: the network layer spawns the fighters (host) or replicates them (clients).
+                NetBridge.ArenaReady?.Invoke();
+                return;
+            }
+
             SpawnFighters();
             StartCoroutine(MatchLoop());
+        }
+
+        // ------------------------------------------------------------------ online
+
+        public delegate TeamMember NetworkSpawn(Team team, int slot, Vector3 position, Quaternion rotation);
+
+        /// <summary>Host: spawn all slots as networked bots (humans take them over as they join) and run the rules.</summary>
+        public void BeginNetworkMatch(NetworkSpawn spawn)
+        {
+            for (int t = 0; t < 2; t++)
+            {
+                Team team = (Team)t;
+                Transform[] spawns = team == Team.Blue ? blueSpawns : yellowSpawns;
+                string[] names = team == Team.Blue ? blueNames : yellowNames;
+
+                for (int i = 0; i < playersPerTeam; i++)
+                {
+                    GetSpawn(spawns, i, out Vector3 pos, out Quaternion rot);
+                    TeamMember fighter = spawn(team, i, pos, rot);
+                    if (fighter == null) continue;
+                    string botName = i + 1 < names.Length ? names[i + 1] : $"{TeamInfo.GetName(team)} {i + 1}";
+                    fighter.Setup(team, botName, false);
+
+                    var pc = fighter.GetComponent<PlayerController>();
+                    if (pc != null) pc.enabled = false;
+                    var bot = fighter.GetComponent<BotBrain>();
+                    if (bot != null) bot.enabled = true;
+
+                    if (fighter.Health != null) fighter.Health.Eliminated += OnFighterEliminated;
+                    fighters.Add(fighter);
+                    spawnSlot[fighter] = i;
+                }
+            }
+            StartCoroutine(MatchLoop());
+        }
+
+        /// <summary>Client: a replicated fighter appeared.</summary>
+        public void RegisterRemoteFighter(TeamMember f)
+        {
+            if (f != null && !fighters.Contains(f)) fighters.Add(f);
+        }
+
+        public void UnregisterFighter(TeamMember f) => fighters.Remove(f);
+
+        /// <summary>The fighter this machine controls (host or client).</summary>
+        public void SetLocalPlayer(TeamMember f)
+        {
+            if (LocalPlayer == f) return;
+            LocalPlayer = f;
+            if (cam == null) cam = FindFirstObjectByType<OverShoulderCamera>();
+            if (cam != null && f != null) cam.SetTarget(f.transform, true);
+        }
+
+        /// <summary>Client: mirror the host's match state.</summary>
+        public void ApplyRemoteState(MatchState state, float timeLeft, float countdownLeft, int round,
+            int blue, int yellow, int lastWinner, int matchWinner)
+        {
+            TimeLeft = timeLeft;
+            CountdownLeft = countdownLeft;
+            bool newRound = round != Round;
+            Round = round;
+            blueWins = blue;
+            yellowWins = yellow;
+            LastRoundWinner = lastWinner < 0 ? (Team?)null : (Team)lastWinner;
+            MatchWinner = matchWinner < 0 ? (Team?)null : (Team)matchWinner;
+
+            if (newRound && state == MatchState.Countdown)
+            {
+                SplatFX.ClearAll();
+                if (GroundPaint.Instance != null && !GroundPaint.Instance.KeepBetweenRounds) GroundPaint.Instance.Clear();
+                if (cam != null && LocalPlayer != null) cam.SetTarget(LocalPlayer.transform, true);
+            }
+            if (state != State) SetState(state);
+        }
+
+        /// <summary>Client: the host says someone is out.</summary>
+        public void RaiseRemoteElimination(TeamMember victim, TeamMember attacker)
+        {
+            if (victim == null) return;
+            Elimination?.Invoke(victim, attacker);
+            Spectate(victim);
         }
 
         void SpawnFighters()
@@ -201,6 +291,7 @@ namespace TomatoSlam
         void ResetRound()
         {
             SplatFX.ClearAll();
+            if (GroundPaint.Instance != null && !GroundPaint.Instance.KeepBetweenRounds) GroundPaint.Instance.Clear();
 
             foreach (var f in fighters)
             {
@@ -259,8 +350,14 @@ namespace TomatoSlam
         void OnFighterEliminated(RednessHealth health, TeamMember attacker)
         {
             var victim = health.GetComponent<TeamMember>();
+            MatchStats.RegisterElimination(attacker);
             Elimination?.Invoke(victim, attacker);
+            NetBridge.Eliminated?.Invoke(victim, attacker);
+            Spectate(victim);
+        }
 
+        void Spectate(TeamMember victim)
+        {
             if (cam != null && cam.Target == victim.transform)
             {
                 var next = FindSpectateTarget(victim.Team);
@@ -284,8 +381,16 @@ namespace TomatoSlam
             return new Vector3(UnityEngine.Random.Range(-6f, 6f), 0f, sign * UnityEngine.Random.Range(-4f, 10f));
         }
 
-        public void Rematch() => SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+        public void Rematch()
+        {
+            if (NetBridge.IsOnline) { NetBridge.Leave?.Invoke(); return; } // online: back to the menu to host again
+            SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+        }
 
-        public void QuitToMenu() => SceneManager.LoadScene(menuSceneName);
+        public void QuitToMenu()
+        {
+            if (NetBridge.IsOnline) { NetBridge.Leave?.Invoke(); return; }
+            SceneManager.LoadScene(menuSceneName);
+        }
     }
 }

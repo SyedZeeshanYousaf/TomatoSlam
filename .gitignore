@@ -36,3 +36,8 @@ Thumbs.db
 *.aab
 *.unitypackage
 crashlytics-build.properties
+
+# Photon Fusion SDK: import it yourself (see Assets/_TomatoSlam/README.md).
+# Keeps Photon's SDK and your Photon App ID (PhotonAppSettings.asset) out of this public repo.
+/[Aa]ssets/Photon/
+/[Aa]ssets/Photon.meta

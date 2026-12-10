@@ -22,6 +22,10 @@ namespace TomatoSlam
         [SerializeField] Color cleanColor = new Color(0.97f, 0.96f, 0.93f);
         [SerializeField] Color soakedColor = new Color(0.78f, 0.14f, 0.09f);
 
+        [Tooltip("Single-mesh fighters: the shirt is a slot of this palette.")]
+        [SerializeField] PaletteRenderer palette;
+        [SerializeField] int clothSlot = -1;
+
         [Header("Splats")]
         [SerializeField] Transform visualRoot;
         [SerializeField] Material splatMaterial;
@@ -72,6 +76,13 @@ namespace TomatoSlam
             splatMaterial = splat;
         }
 
+        /// <summary>Editor/builder hook for palette (single-mesh) fighters.</summary>
+        public void ConfigurePalette(PaletteRenderer p, int slot)
+        {
+            palette = p;
+            clothSlot = slot;
+        }
+
         /// <summary>Editor/builder hook for rigged characters.</summary>
         public void ConfigureRig(Transform anchor, Vector2 heightRange, Vector2 halfSize, bool useProceduralFall)
         {
@@ -90,8 +101,39 @@ namespace TomatoSlam
             AddBodySplat(worldPoint);
             RednessChanged?.Invoke(Redness);
             AnyHit?.Invoke(this, attacker);
+            NetBridge.BodyHit?.Invoke(this, worldPoint, attacker);
 
             if (Redness >= 0.999f) Eliminate(attacker);
+        }
+
+        // ------------------------------------------------------------------ online (clients)
+
+        /// <summary>Client: mirror the host's redness / out state.</summary>
+        public void ApplyRemote(float redness, bool isOut)
+        {
+            bool roundReset = (IsOut && !isOut) || (Redness > 0.001f && redness <= 0.001f);
+            if (roundReset)
+            {
+                ResetState();
+                var cc = GetComponent<CharacterController>();
+                if (cc != null) cc.enabled = true;
+            }
+
+            if (Mathf.Abs(redness - Redness) > 0.0005f)
+            {
+                Redness = Mathf.Clamp01(redness);
+                ApplyTint();
+                RednessChanged?.Invoke(Redness);
+            }
+
+            if (isOut && !IsOut) Eliminate(null);
+        }
+
+        /// <summary>Client: the host says a tomato hit here (point relative to this fighter).</summary>
+        public void AddRemoteSplat(Vector3 localPoint, TeamMember attacker)
+        {
+            AddBodySplat(transform.TransformPoint(localPoint));
+            AnyHit?.Invoke(this, attacker);
         }
 
         void Eliminate(TeamMember attacker)
@@ -161,10 +203,12 @@ namespace TomatoSlam
 
         void ApplyTint()
         {
+            Color c = Color.Lerp(cleanColor, soakedColor, Mathf.SmoothStep(0f, 1f, Redness));
+            if (palette != null && clothSlot >= 0) palette.SetColor(clothSlot, c);
+
             if (clothRenderers == null) return;
             if (block == null) block = new MaterialPropertyBlock();
 
-            Color c = Color.Lerp(cleanColor, soakedColor, Mathf.SmoothStep(0f, 1f, Redness));
             foreach (var r in clothRenderers)
             {
                 if (r == null) continue;

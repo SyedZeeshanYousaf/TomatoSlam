@@ -55,19 +55,36 @@ _TomatoSlam/
 - **Team colours** are on the headband and wristbands. Shirts stay white so the red is easy to read.
 - **MatchManager**: spawns 4 v 4 (you plus 3 bots against 4 bots), then runs countdown, round, round over and match over.
   If the timer ends, the team with more fighters left wins, then the team with cleaner shirts.
+- **BlockyAnimator**: Roblox-style animation done in code. The dummy is built on pivots (torso at the hips, head,
+  shoulders, hips) and the limbs swing stiffly from them: idle sway, run swing, arms up when jumping, an overhand
+  throw that winds up and holds while charging, a jolt when hit, and arms flung up when out. All angles and speeds
+  are on the Fighter prefab's BlockyAnimator component.
 - Tweak the rules (round time, players per team, rounds to win) on `GameSystems > MatchManager` in the Arena scene.
   Throw speed, ammo and redness per hit are on the Fighter prefab's `TomatoThrower`.
 
-## Swapping in real characters
+## Changing the dummy
 
-Keep the `Fighter` root and its components. Replace the children of `Visual` with your model, then on
-`RednessHealth` assign the shirt and sleeve renderers as **Cloth Renderers**, and on `TeamMember` assign
-the headband or wristband renderers. Use white clothing so the red tint reads well.
+The dummy is built by `TomatoSlamBuilder.BuildFighterPrefab`. Keep body parts under the right pivot
+(`Torso`, `Head`, `ArmL`, `ArmR`, `LegL`, `LegR`) so they animate. Shirt and sleeves are the **Cloth Renderers**
+on `RednessHealth`; headband and wristbands are the team-colour renderers on `TeamMember`.
 
 ## Next steps
 
 1. Play-test and tune: throw speeds, redness per hit (default about 7 hits to go out), bot accuracy.
-2. Animations (Mixamo humanoid: idle, run, throw, fall).
+2. More blocky moves (dodge roll, victory dance, emotes).
 3. Tomato truck event, slippery mush, sounds and music.
 4. **Multiplayer with Photon Fusion 2**: import Fusion from the Asset Store, then sync only the inputs
    (move, look, throw) and hit events (who, where, seed), never textures. Redness stays host-owned.
+
+## Online multiplayer (Photon Fusion 2)
+
+The Photon SDK and your App ID are **not** in this repo (`.gitignore`). After cloning:
+
+1. Download Photon Fusion **2.1.4** (`photon-fusion-2.1.4-stable-2500.unitypackage`) from Photon and import it
+   (Assets > Import Package > Custom Package).
+2. Create a **Fusion 2** app at https://dashboard.photonengine.com and paste its App ID in
+   **Tools > Fusion > Fusion Hub** (choose **Advanced** mode, this game uses Host mode).
+3. **Tomato Slam > Check Photon Fusion Setup** (turns on the `TOMATOSLAM_FUSION` define), then
+   **Tomato Slam > Build Everything** (also builds the NetFighter / NetMatch prefabs).
+
+Without Fusion the project still compiles and plays offline.

@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/_TomatoSlam/Scenes/Splash.unity
+    guid: 2551f17c6d1fc304cac8e24c4feb6399
+  - enabled: 1
     path: Assets/_TomatoSlam/Scenes/MainMenu.unity
     guid: f23ad8c812353c44a8c220bad7f8240b
   - enabled: 1
