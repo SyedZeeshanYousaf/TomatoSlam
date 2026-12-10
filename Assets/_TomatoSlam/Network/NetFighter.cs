@@ -19,6 +19,8 @@ namespace TomatoSlam.Net
         [Networked] public int Slot { get; set; }
         [Networked] public NetworkBool Human { get; set; }
         [Networked] public NetworkString<_16> PlayerName { get; set; }
+        /// <summary>Packed avatar look + 1 (0 = not set yet).</summary>
+        [Networked] public int LookCode { get; set; }
 
         [Networked] public float Redness { get; set; }
         [Networked] public NetworkBool Out { get; set; }
@@ -57,6 +59,7 @@ namespace TomatoSlam.Net
         int seenTeam = -1;
         bool seenHuman;
         string seenName = "";
+        int seenLook;
         string sentName = "";
 
         public override void Spawned()
@@ -160,6 +163,17 @@ namespace TomatoSlam.Net
             lastInputTime = Time.time;
         }
 
+        /// <summary>A player sends their own name and avatar to the host when they take a fighter.</summary>
+        [Rpc(RpcSources.InputAuthority, RpcTargets.StateAuthority)]
+        public void RPC_Profile(string playerName, int look)
+        {
+            if (!Human || Member == null) return;
+            string clean = PlayerProfile.Clean(playerName);
+            if (string.IsNullOrEmpty(clean)) clean = "Player";
+            Member.Setup(Member.Team, clean, true);
+            Member.SetLook(look & 0xFFFF);
+        }
+
         // ------------------------------------------------------------------ host -> networked state
 
         public override void FixedUpdateNetwork()
@@ -172,6 +186,7 @@ namespace TomatoSlam.Net
                 sentName = Member.DisplayName;
                 PlayerName = sentName;
             }
+            LookCode = Member.Look + 1;
 
             Redness = health.Redness;
             Out = health.IsOut;
@@ -201,6 +216,8 @@ namespace TomatoSlam.Net
             {
                 wasLocal = local;
                 if (pc != null) pc.enabled = local;
+                // Tell the host my name and avatar (it updates everyone).
+                if (local) RPC_Profile(PlayerProfile.Name, PlayerProfile.Look);
             }
             if (local && mm != null && mm.LocalPlayer != Member) mm.SetLocalPlayer(Member);
 
@@ -215,6 +232,11 @@ namespace TomatoSlam.Net
                 seenHuman = Human;
                 seenName = name;
                 Member.Setup((Team)TeamId, string.IsNullOrEmpty(name) ? "Player" : name, Human);
+            }
+            if (LookCode != seenLook)
+            {
+                seenLook = LookCode;
+                if (LookCode > 0) Member.SetLook(LookCode - 1);
             }
 
             health.ApplyRemote(Redness, Out);

@@ -194,7 +194,11 @@ namespace TomatoSlam.Net
                 f.Human = false;
                 string name = $"Bot {f.Slot + 1}";
                 f.PlayerName = name;
-                if (f.Member != null) f.Member.Setup(f.Member.Team, name, false);
+                if (f.Member != null)
+                {
+                    f.Member.Setup(f.Member.Team, name, false);
+                    f.Member.SetLook(PlayerProfile.RandomLook());
+                }
             }
             humans.Remove(player);
         }

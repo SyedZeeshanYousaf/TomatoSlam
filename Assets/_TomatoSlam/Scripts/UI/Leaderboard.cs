@@ -31,6 +31,8 @@ namespace TomatoSlam
             public int LastScore = -1;
             public float SlideIn; // 0 = off to the right, 1 = in place
             public float Delay;
+            public bool Started;
+            public int LastRank = -1;
         }
 
         public bool AutoShow { get; set; }
@@ -43,6 +45,8 @@ namespace TomatoSlam
         readonly List<Row> sorted = new List<Row>();
         float alpha, targetAlpha, pop = 1f;
         bool wasVisible;
+        bool anyCounting;
+        float countTickTimer;
 
         static readonly Color GoldMedal = new Color(0.98f, 0.78f, 0.2f);
         static readonly Color SilverMedal = new Color(0.82f, 0.84f, 0.88f);
@@ -173,7 +177,16 @@ namespace TomatoSlam
             {
                 pop = 0.86f;
                 SyncRows(match);
-                for (int i = 0; i < rows.Count; i++) { rows[i].SlideIn = 0f; rows[i].ShownScore = 0f; rows[i].ShownSplats = 0f; rows[i].ShownOuts = 0f; }
+                for (int i = 0; i < rows.Count; i++)
+                {
+                    rows[i].SlideIn = 0f; rows[i].ShownScore = 0f; rows[i].ShownSplats = 0f; rows[i].ShownOuts = 0f;
+                    rows[i].Started = false; rows[i].LastRank = -1;
+                }
+
+                // SFX: whoosh + guitar strum when the board opens, an "¡olé!" fanfare for the final results
+                UISfx.Whoosh();
+                if (match.State == MatchState.MatchOver) UISfx.Fanfare();
+                else UISfx.Strum();
                 SortRows();
                 for (int i = 0; i < sorted.Count; i++) { sorted[i].Delay = 0.05f + i * 0.06f; sorted[i].Y = -i * (RowHeight + RowGap); }
             }
@@ -191,8 +204,17 @@ namespace TomatoSlam
                             TouchInput.Active ? "LEADERBOARD  ·  hold the crown" : "LEADERBOARD  ·  hold TAB";
 
             var local = match.LocalPlayer;
+            anyCounting = false;
             for (int rank = 0; rank < sorted.Count; rank++)
                 AnimateRow(sorted[rank], rank, local, dt);
+
+            // SFX: soft ticks while the numbers count up
+            countTickTimer -= dt;
+            if (anyCounting && countTickTimer <= 0f)
+            {
+                countTickTimer = 0.065f;
+                UISfx.CountTick();
+            }
         }
 
         void SortRows()
@@ -216,6 +238,11 @@ namespace TomatoSlam
             // staggered slide-in from the right
             if (row.Delay > 0f) row.Delay -= dt;
             else row.SlideIn = Mathf.MoveTowards(row.SlideIn, 1f, dt * 3.5f);
+            if (!row.Started && row.Delay <= 0f)
+            {
+                row.Started = true;
+                UISfx.Tick(1f + 0.06f * (7 - Mathf.Min(rank, 7))); // each row lands with a rising tick
+            }
             float e = 1f - Mathf.Pow(1f - row.SlideIn, 3f);
 
             // glide to the new rank position
@@ -229,7 +256,15 @@ namespace TomatoSlam
             row.ShownSplats = Mathf.MoveTowards(row.ShownSplats, stats.Hits, Mathf.Max(8f, stats.Hits * 3f) * dt);
             row.ShownOuts = Mathf.MoveTowards(row.ShownOuts, stats.Outs, 6f * dt);
 
-            if (row.LastScore >= 0 && score > row.LastScore) row.Punch = 1f;
+            if (row.Started && Mathf.Abs(row.ShownScore - score) > 0.5f) anyCounting = true;
+            if (row.LastScore >= 0 && score > row.LastScore)
+            {
+                row.Punch = 1f;
+                UISfx.Pop(); // score went up
+            }
+            if (row.LastRank >= 0 && rank < row.LastRank && row.SlideIn >= 1f)
+                UISfx.Ding(rank == 0 ? 1.12f : 1f); // climbed the table (higher bell for taking 1st)
+            row.LastRank = rank;
             row.LastScore = score;
             row.Punch = Mathf.MoveTowards(row.Punch, 0f, dt * 3f);
             float s = 1f + 0.06f * Mathf.Sin(row.Punch * Mathf.PI);

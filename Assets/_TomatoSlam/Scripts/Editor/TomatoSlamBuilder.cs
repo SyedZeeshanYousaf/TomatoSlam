@@ -22,7 +22,8 @@ namespace TomatoSlam.EditorTools
         const string SceneDir = Root + "/Scenes";
         public const string ArenaScenePath = SceneDir + "/Arena.unity";
         public const string MenuScenePath = SceneDir + "/MainMenu.unity";
-        public const string SplashScenePath = SceneDir + "/Splash.unity";
+        /// <summary>The loading screen: first scene of the build, before the main menu.</summary>
+        public const string SplashScenePath = SceneDir + "/Loading.unity";
 
         static readonly Color SkyColor = new Color(0.56f, 0.77f, 0.91f);
 
@@ -92,6 +93,7 @@ namespace TomatoSlam.EditorTools
                     netBuilder.GetMethod("Build")?.Invoke(null, null);
                 }
                 ConfigurePlayerSettings();
+                SplashSetup.Apply(); // static launch splash (Tomato Slam logo on the Spanish street)
 
                 AssetDatabase.SaveAssets();
                 AssetDatabase.Refresh();
@@ -578,7 +580,7 @@ namespace TomatoSlam.EditorTools
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             var cam = CreateCamera(new Vector3(0f, 1f, -10f), Vector3.zero);
             cam.backgroundColor = new Color(0.08f, 0.02f, 0.01f);
-            new GameObject("Splash").AddComponent<SplashScreen>();
+            new GameObject("Loading").AddComponent<SplashScreen>();
             EditorSceneManager.SaveScene(scene, SplashScenePath);
         }
 

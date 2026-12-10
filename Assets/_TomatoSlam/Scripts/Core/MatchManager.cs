@@ -116,6 +116,7 @@ namespace TomatoSlam
                     if (fighter == null) continue;
                     string botName = i + 1 < names.Length ? names[i + 1] : $"{TeamInfo.GetName(team)} {i + 1}";
                     fighter.Setup(team, botName, false);
+                    fighter.SetLook(PlayerProfile.RandomLook());
 
                     var pc = fighter.GetComponent<PlayerController>();
                     if (pc != null) pc.enabled = false;
@@ -196,8 +197,10 @@ namespace TomatoSlam
                     GetSpawn(spawns, i, out Vector3 pos, out Quaternion rot);
                     TeamMember fighter = Instantiate(fighterPrefab, pos, rot);
                     bool human = team == Team.Blue && i == 0;
-                    string fighterName = i < names.Length ? names[i] : $"{TeamInfo.GetName(team)} {i + 1}";
+                    string fighterName = human ? PlayerProfile.Name
+                        : i < names.Length ? names[i] : $"{TeamInfo.GetName(team)} {i + 1}";
                     fighter.Setup(team, fighterName, human);
+                    fighter.SetLook(human ? PlayerProfile.Look : PlayerProfile.RandomLook());
 
                     var pc = fighter.GetComponent<PlayerController>();
                     if (pc != null) pc.enabled = human;

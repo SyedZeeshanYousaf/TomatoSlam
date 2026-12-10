@@ -13,13 +13,25 @@ namespace TomatoSlam
         [SerializeField] string arenaSceneName = "Arena";
 
         Text difficultyLabel, difficultyHint, statusText, controlsLabel;
-        InputField roomField;
+        InputField roomField, nameField;
         Button hostButton, joinButton;
+        readonly Image[] swatches = new Image[PlayerProfile.PartCount];
+        TeamMember displayFighter;
+        Transform menuRoot;
 
         void Start()
         {
+            // The game always starts with the loading screen: the menu is only built once the bar reaches 100%.
+            if (!SplashScreen.FirstLoadDone) SplashScreen.ShowOverCurrentScene(BuildMenu);
+            else BuildMenu();
+        }
+
+        void BuildMenu()
+        {
+            if (this == null) return;
             PlayerController.SetCursorLocked(false);
             BuildUI();
+            BuildProfilePanel();
             DressDisplayFighter();
         }
 
@@ -27,6 +39,7 @@ namespace TomatoSlam
         {
             var canvas = UIFactory.CreateCanvas("Menu Canvas", 0);
             Transform root = canvas.transform;
+            menuRoot = root;
 
             // Fiesta dressing: papel picado on top, azulejo tiles along the bottom.
             UIFactory.CreateBunting("Bunting", root, 0f, 2300f, 70f);
@@ -115,6 +128,7 @@ namespace TomatoSlam
 
         void Host()
         {
+            SaveName();
             if (!NetBridge.Available) return;
             NetBridge.Status = "Starting host...";
             NetBridge.Host(NetBridge.NewRoomCode());
@@ -122,6 +136,7 @@ namespace TomatoSlam
 
         void Join()
         {
+            SaveName();
             if (!NetBridge.Available) return;
             string code = roomField != null ? roomField.text.Trim().ToUpperInvariant() : "";
             if (code.Length != 4)
@@ -163,6 +178,97 @@ namespace TomatoSlam
             if (difficultyHint != null) difficultyHint.text = GameSettings.Describe(d) + "  (host's choice online)";
         }
 
+        // ------------------------------------------------------------------ player profile (name + avatar)
+
+        void BuildProfilePanel()
+        {
+            Transform root = menuRoot;
+
+            var panel = UIFactory.CreatePanel("Profile", root, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
+                new Vector2(-50f, -50f), new Vector2(460f, 640f));
+            Transform p = panel.transform;
+
+            UIFactory.CreateHeading("ProfileTitle", p, "YOUR PLAYER", 44, UIFactory.Saffron, TextAnchor.MiddleCenter,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -22f), new Vector2(420f, 60f));
+
+            UIFactory.CreateText("NameLabel", p, "NAME", 22, UIFactory.Cream, TextAnchor.MiddleLeft,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, -105f), new Vector2(400f, 28f));
+            nameField = CreateNameField(p, new Vector2(0f, -150f), new Vector2(400f, 64f));
+
+            for (int i = 0; i < PlayerProfile.PartCount; i++)
+                CreatePartRow(p, (PlayerProfile.Part)i, -235f - i * 80f);
+
+            UIFactory.CreateButton("Random", p, "RANDOM LOOK", new Vector2(0.5f, 1f), new Vector2(0f, -570f),
+                new Vector2(320f, 62f), UIFactory.Terracotta, RandomLook, 26);
+
+            displayFighter = FindFirstObjectByType<TeamMember>();
+            RefreshLook();
+        }
+
+        InputField CreateNameField(Transform parent, Vector2 position, Vector2 size)
+        {
+            var bg = UIFactory.CreateImage("Name", parent, new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f),
+                position, size, new Color(0.97f, 0.96f, 0.93f), RuntimeSprites.Rounded);
+            bg.raycastTarget = true;
+            var text = UIFactory.CreateText("Text", bg.transform, "", 30, new Color(0.15f, 0.1f, 0.08f), TextAnchor.MiddleCenter,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, size - new Vector2(20f, 8f));
+            text.supportRichText = false;
+            var placeholder = UIFactory.CreateText("Placeholder", bg.transform, "TYPE YOUR NAME", 24, new Color(0.45f, 0.4f, 0.36f),
+                TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, size - new Vector2(20f, 8f));
+
+            var field = bg.gameObject.AddComponent<InputField>();
+            field.textComponent = text;
+            field.placeholder = placeholder;
+            field.characterLimit = PlayerProfile.MaxNameLength;
+            field.onValidateInput += (t, i, c) => PlayerProfile.IsAllowed(c) ? c : '\0';
+            field.text = PlayerProfile.SavedName;
+            field.onEndEdit.AddListener(v =>
+            {
+                PlayerProfile.Name = v;
+                field.text = PlayerProfile.SavedName;
+            });
+            return field;
+        }
+
+        void CreatePartRow(Transform parent, PlayerProfile.Part part, float y)
+        {
+            UIFactory.CreateText(part + "Label", parent, PlayerProfile.Label(part), 24, UIFactory.Cream, TextAnchor.MiddleLeft,
+                new Vector2(0.5f, 1f), new Vector2(0f, 0.5f), new Vector2(-200f, y), new Vector2(160f, 40f));
+
+            UIFactory.CreateButton(part + "Prev", parent, "<", new Vector2(0.5f, 1f), new Vector2(10f, y),
+                new Vector2(62f, 58f), UIFactory.DarkButton, () => ChangePart(part, -1), 32);
+
+            var frame = UIFactory.CreateImage(part + "Swatch", parent, new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f),
+                new Vector2(100f, y), new Vector2(96f, 54f), UIFactory.Gold, RuntimeSprites.Rounded);
+            swatches[(int)part] = UIFactory.CreateImage("Color", frame.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(84f, 42f), Color.white, RuntimeSprites.Rounded);
+
+            UIFactory.CreateButton(part + "Next", parent, ">", new Vector2(0.5f, 1f), new Vector2(190f, y),
+                new Vector2(62f, 58f), UIFactory.DarkButton, () => ChangePart(part, 1), 32);
+        }
+
+        void ChangePart(PlayerProfile.Part part, int step)
+        {
+            PlayerProfile.Cycle(part, step);
+            UISfx.Pop();
+            RefreshLook();
+        }
+
+        void RandomLook()
+        {
+            PlayerProfile.Randomize();
+            UISfx.Ding(1.1f);
+            RefreshLook();
+        }
+
+        void RefreshLook()
+        {
+            int look = PlayerProfile.Look;
+            for (int i = 0; i < swatches.Length; i++)
+                if (swatches[i] != null) swatches[i].color = PlayerProfile.ColorOf(look, (PlayerProfile.Part)i);
+            if (displayFighter != null) displayFighter.SetLook(look);
+        }
+
         void DressDisplayFighter()
         {
             var health = FindFirstObjectByType<RednessHealth>();
@@ -175,7 +281,16 @@ namespace TomatoSlam
             }
         }
 
-        void Play() => SceneManager.LoadScene(arenaSceneName);
+        void SaveName()
+        {
+            if (nameField != null) PlayerProfile.Name = nameField.text;
+        }
+
+        void Play()
+        {
+            SaveName();
+            UnityEngine.SceneManagement.SceneManager.LoadScene(arenaSceneName);
+        } // offline match: straight into the Arena (loading screen only at game start)
 
         void Quit()
         {

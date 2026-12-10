@@ -1,112 +1,191 @@
-using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace TomatoSlam
 {
     /// <summary>
-    /// Animated "Tomato Slam" splash: warm Spanish sunset, azulejo tile borders, swaying papel picado,
-    /// tomatoes raining down and splatting, the title letters popping in one by one, and a
-    /// "¡LA TOMATINA!" ribbon. Goes to the main menu after a few seconds (any key / click / tap skips).
+    /// Splash + loading screen. Shows the Tomato Slam artwork full-screen and turns its loading bar into a real one:
+    /// the red fill grows with the actual loading progress of the main menu, the tomato rolls along the end of the
+    /// fill with its sparks pulsing, "LOADING 45%" counts up and gameplay tips rotate underneath.
+    /// Art lives in Assets/_TomatoSlam/Resources/Splash (background, bar frame, fill, tomato, sparks).
     /// </summary>
     public class SplashScreen : MonoBehaviour
     {
+        public const string LoadingSceneName = "Loading";
+
+        /// <summary>True once the start-up loading screen has been shown (so the menu doesn't show it again).</summary>
+        public static bool FirstLoadDone { get; private set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => FirstLoadDone = false;
+
+        /// <summary>
+        /// Game start: the loading screen covers the main menu while it gets ready, then fades away.
+        /// Works whichever scene you press Play in (no dependency on the Build Settings scene list).
+        /// </summary>
+        public static void ShowOverCurrentScene(System.Action whenComplete = null)
+        {
+            FirstLoadDone = true;
+            Spawn(null).onComplete = whenComplete;
+        }
+
+        /// <summary>Go to a scene through the loading screen (it stays on top until the new scene is ready).</summary>
+        public static void LoadVia(string scene) => Spawn(scene);
+
+        static SplashScreen Spawn(string scene)
+        {
+            var go = new GameObject("[Loading Screen]");
+            var s = go.AddComponent<SplashScreen>();
+            s.nextScene = scene;
+            return s;
+        }
+
+        /// <summary>Runs once the bar has reached 100% (e.g. builds the main menu), just before the overlay fades.</summary>
+        System.Action onComplete;
+
         [SerializeField] string nextScene = "MainMenu";
-        [SerializeField] float duration = 4.2f;
-        [SerializeField] float skipAfter = 0.8f;
+        [Tooltip("The bar never fills faster than this (seconds), so the splash is always seen.")]
+        [SerializeField] float minimumDuration = 3f;
 
-        class Letter { public RectTransform Rt; public float Delay; public float T; public float BaseY; }
-        class Falling { public RectTransform Rt; public float Vy; public float GroundY; public bool Splatted; public float Life; public Image Img; }
+        // Layout in the artwork's own pixels (1672 x 941, origin top-left).
+        const float ArtW = 1672f, ArtH = 941f;
+        static readonly Vector2 FramePos = new Vector2(370f, 638f);
+        static readonly Vector2 FillPos = new Vector2(401f, 687f);
+        const float FillMin = 66f, FillMax = 767f, FillHeight = 66f;
+        const float TomatoY = 728f, TomatoRadius = 70f;
+        static readonly Vector2 SparkOffset = new Vector2(22f, -128f); // from the tomato centre to the sparks' top-left
 
-        RectTransform canvasRect, glow, ribbon;
-        CanvasGroup fade;
-        Image blackout;
-        Text prompt;
-        readonly List<Letter> letters = new List<Letter>();
-        readonly List<Falling> tomatoes = new List<Falling>();
-        float time, nextTomato, ribbonT;
-        bool leaving;
+        static readonly string[] Tips =
+        {
+            "TIP: Hold to charge a stronger throw, release to slam!",
+            "TIP: A shirt that's 100% red is out of the round.",
+            "TIP: Stand next to a crate to refill your tomatoes.",
+            "TIP: Missed tomatoes paint the street red... then the flood comes!",
+            "TIP: Wading through tomato juice slows everyone down.",
+            "TIP: Hold TAB (or the crown) to see the leaderboard."
+        };
+
+        RectTransform canvasRect, art, fill, tomato, sparks, bar;
+        Image blackout, sparksImg;
+        Text loadingText, tipText;
+        CanvasGroup barGroup;
         AsyncOperation loading;
+        CanvasGroup rootGroup;
+
+        // Tomato SFX: one long, stretchy squelch for the whole bar (pitch rises as it fills), a big splat at 100%.
+        AudioSource stretch;
+        AudioClip splatClip;
+        static AudioClip Sfx(string name) => Resources.Load<AudioClip>("Splash/Sfx/" + name);
+        float time, shown, lastFillWidth, tomatoAngle, tipTimer, doneTimer = -1f;
+        int tipIndex;
+        bool activated, fadingOut;
 
         void Start()
         {
-            Time.timeScale = 1f;
-            var canvas = UIFactory.CreateCanvas("Splash Canvas", 100);
+            FirstLoadDone = true;
+            DontDestroyOnLoad(gameObject); // stay on top while the next scene loads underneath
+
+            var canvas = UIFactory.CreateCanvas("Loading Canvas", 1000);
+            canvas.transform.SetParent(transform, false);
             canvasRect = (RectTransform)canvas.transform;
-            fade = canvas.gameObject.AddComponent<CanvasGroup>();
+            rootGroup = canvas.gameObject.AddComponent<CanvasGroup>();
             Build(canvas.transform);
+
+            splatClip = Sfx("squishsplat_impact");
+            var clip = Sfx("loading_stretch");
+            if (clip != null)
+            {
+                stretch = gameObject.AddComponent<AudioSource>();
+                stretch.clip = clip;
+                stretch.loop = true;          // the clip loops seamlessly if loading takes longer
+                stretch.playOnAwake = false;
+                stretch.spatialBlend = 0f;
+                stretch.volume = 0f;
+                stretch.ignoreListenerPause = true;
+                stretch.Play();
+            }
+
+            if (!string.IsNullOrEmpty(nextScene))
+            {
+                loading = SceneManager.LoadSceneAsync(nextScene);
+                if (loading != null) loading.allowSceneActivation = false;
+            }
+        }
+
+        static Sprite Load(string name) => Resources.Load<Sprite>("Splash/" + name);
+
+        RectTransform Place(string name, Transform parent, Sprite sprite, Vector2 topLeft, Vector2 size, Vector2 pivot, Color fallback)
+        {
+            var img = UIFactory.CreateImage(name, parent, new Vector2(0f, 1f), pivot, Vector2.zero, size,
+                sprite != null ? Color.white : fallback, sprite != null ? sprite : RuntimeSprites.Rounded);
+            img.rectTransform.anchoredPosition = new Vector2(topLeft.x + size.x * pivot.x, -(topLeft.y + size.y * (1f - pivot.y)));
+            return img.rectTransform;
         }
 
         void Build(Transform root)
         {
-            // Sunset background
-            var bg = UIFactory.Stretch("Background", root).gameObject.AddComponent<Image>();
-            bg.color = new Color(0.80f, 0.33f, 0.14f);
-            var sky = UIFactory.Stretch("Sky", root).gameObject.AddComponent<Image>();
-            sky.sprite = RuntimeSprites.Gradient;
-            sky.color = new Color(0.99f, 0.78f, 0.25f, 0.85f);
+            var back = UIFactory.Stretch("Back", root).gameObject.AddComponent<Image>();
+            back.color = new Color(0.98f, 0.72f, 0.38f);
 
-            glow = UIFactory.CreateImage("SunGlow", root, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 90f),
-                new Vector2(1100f, 1100f), new Color(1f, 0.93f, 0.6f, 0.55f), RuntimeSprites.SoftGlow).rectTransform;
+            // Artwork container in art pixels, scaled to fill the screen (cropping the edges on other aspect ratios).
+            art = UIFactory.CreateRect("Art", root, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(ArtW, ArtH));
+            var bgSprite = Load("TomatoSlam_LoadingBackground");
+            var bg = UIFactory.CreateImage("Background", art, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero,
+                new Vector2(ArtW, ArtH), bgSprite != null ? Color.white : new Color(0.98f, 0.72f, 0.38f), bgSprite);
+            bg.preserveAspect = false;
 
-            // Tile borders + bunting
-            UIFactory.CreateTileStrip("TilesTop", root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(2200f, 46f), 46f);
-            UIFactory.CreateTileStrip("TilesBottom", root, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(2200f, 84f), 84f);
-            UIFactory.CreateImage("Street", root, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 84f),
-                new Vector2(2200f, 160f), new Color(0.86f, 0.62f, 0.42f), null);
-            UIFactory.CreateBunting("Bunting", root, -46f, 2000f, 74f);
+            // Loading bar
+            bar = UIFactory.CreateRect("Bar", art, new Vector2(0f, 1f), new Vector2(0f, 1f), Vector2.zero, new Vector2(ArtW, ArtH));
+            barGroup = bar.gameObject.AddComponent<CanvasGroup>();
+            Place("Frame", bar, Load("LoadingBarFrame"), FramePos, new Vector2(822f, 152f), new Vector2(0.5f, 0.5f), UIFactory.Cream);
 
-            // Title letters
-            BuildWord(root, "TOMATO", new Vector2(0f, 190f), 190, UIFactory.Cream, 0.35f);
-            BuildWord(root, "SLAM", new Vector2(0f, 10f), 230, UIFactory.TomatoRed, 0.35f + 6 * 0.08f);
+            var fillSprite = Load("LoadingBarFill");
+            var fillImg = UIFactory.CreateImage("Fill", bar, new Vector2(0f, 1f), new Vector2(0f, 0.5f),
+                new Vector2(FillPos.x, -(FillPos.y + FillHeight * 0.5f)), new Vector2(FillMin, FillHeight),
+                fillSprite != null ? Color.white : UIFactory.TomatoRed, fillSprite != null ? fillSprite : RuntimeSprites.Rounded);
+            fillImg.type = Image.Type.Sliced;
+            fill = fillImg.rectTransform;
 
-            // Ribbon
-            var rib = UIFactory.CreateRibbon("Ribbon", root, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -150f),
-                new Vector2(720f, 96f), new Color(0.12f, 0.3f, 0.62f));
-            UIFactory.AddTrim(rib.transform, UIFactory.Gold, 8f).color = new Color(1f, 0.84f, 0.35f, 0.7f);
-            UIFactory.CreateHeading("Tagline", rib.transform, "¡LA TOMATINA!", 50, UIFactory.Saffron, TextAnchor.MiddleCenter,
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 2f), new Vector2(700f, 90f));
-            ribbon = rib.rectTransform;
-            ribbon.localScale = Vector3.zero;
+            var tomatoSprite = Load("LoadingTomato");
+            var tomatoImg = UIFactory.CreateImage("Tomato", bar, new Vector2(0f, 1f), new Vector2(0.5f, 0.432f),
+                Vector2.zero, new Vector2(152f, 176f), tomatoSprite != null ? Color.white : UIFactory.TomatoRed,
+                tomatoSprite != null ? tomatoSprite : RuntimeSprites.Circle);
+            tomato = tomatoImg.rectTransform;
 
-            prompt = UIFactory.CreateText("Prompt", root, "Tap or press any key", 26, UIFactory.Cream, TextAnchor.MiddleCenter,
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 110f), new Vector2(800f, 40f));
-            prompt.color = new Color(1f, 1f, 1f, 0f);
+            var sparkSprite = Load("LoadingSparks");
+            sparksImg = UIFactory.CreateImage("Sparks", bar, new Vector2(0f, 1f), new Vector2(0f, 1f), Vector2.zero,
+                new Vector2(130f, 150f), sparkSprite != null ? Color.white : new Color(0, 0, 0, 0), sparkSprite);
+            sparks = sparksImg.rectTransform;
+
+            loadingText = UIFactory.CreateHeading("Loading", art, "LOADING 0%", 46, UIFactory.Cream, TextAnchor.MiddleCenter,
+                new Vector2(0f, 1f), new Vector2(0.5f, 0.5f), new Vector2(ArtW * 0.5f - 40f, -818f), new Vector2(900f, 64f));
+            tipText = UIFactory.CreateText("Tip", art, Tips[0], 26, new Color(0.3f, 0.1f, 0.04f), TextAnchor.MiddleCenter,
+                new Vector2(0f, 1f), new Vector2(0.5f, 0.5f), new Vector2(ArtW * 0.5f - 40f, -862f), new Vector2(1300f, 40f));
+            tipIndex = Random.Range(0, Tips.Length);
+            tipText.text = Tips[tipIndex];
 
             blackout = UIFactory.Stretch("Blackout", root).gameObject.AddComponent<Image>();
             blackout.color = new Color(0.08f, 0.02f, 0.01f, 1f);
             blackout.raycastTarget = false;
+
+            SetProgress(0f);
         }
 
-        void BuildWord(Transform root, string word, Vector2 centre, int size, Color color, float startDelay)
+        void SetProgress(float p)
         {
-            float spacing = size * 0.68f;
-            float x0 = centre.x - spacing * (word.Length - 1) * 0.5f;
-            for (int i = 0; i < word.Length; i++)
-            {
-                var t = UIFactory.CreateHeading("L_" + word[i], root, word[i].ToString(), size, color, TextAnchor.MiddleCenter,
-                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(x0 + i * spacing, centre.y), new Vector2(spacing * 1.4f, size * 1.3f));
-                var o = t.GetComponent<Outline>();
-                if (o != null) o.effectDistance = new Vector2(6f, -6f);
-                t.rectTransform.localScale = Vector3.zero;
-                letters.Add(new Letter { Rt = t.rectTransform, Delay = startDelay + i * 0.08f, BaseY = centre.y });
-            }
-        }
+            float w = Mathf.Lerp(FillMin, FillMax, Mathf.Clamp01(p));
+            fill.sizeDelta = new Vector2(w, FillHeight);
 
-        void SpawnTomato()
-        {
-            float x = Random.Range(-880f, 880f);
-            if (Mathf.Abs(x) < 300f) x += Mathf.Sign(x == 0 ? 1 : x) * 300f; // keep the title readable
-            var img = UIFactory.CreateImage("Tomato", canvasRect, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(x, 620f), new Vector2(64f, 60f), UIFactory.TomatoRed, RuntimeSprites.Circle);
-            UIFactory.CreateImage("Stem", img.transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, -4f),
-                new Vector2(24f, 12f), UIFactory.Olive, RuntimeSprites.Rounded);
-            UIFactory.CreateImage("Shine", img.transform, new Vector2(0.3f, 0.7f), new Vector2(0.5f, 0.5f), Vector2.zero,
-                new Vector2(16f, 12f), new Color(1f, 1f, 1f, 0.45f), RuntimeSprites.Circle);
-            img.transform.SetSiblingIndex(7); // in front of the street and bunting, behind the title
-            tomatoes.Add(new Falling { Rt = img.rectTransform, Img = img, Vy = Random.Range(-200f, 0f), GroundY = Random.Range(-470f, -390f) });
+            // The tomato rolls on the head of the fill: rotation follows distance travelled.
+            float headX = FillPos.x + w;
+            tomatoAngle -= (w - lastFillWidth) / TomatoRadius * Mathf.Rad2Deg;
+            lastFillWidth = w;
+            float hop = shown < 1f ? Mathf.Abs(Mathf.Sin(time * 9f)) * 5f : 0f;
+            tomato.anchoredPosition = new Vector2(headX, -TomatoY + hop);
+            tomato.localRotation = Quaternion.Euler(0f, 0f, tomatoAngle);
+
+            sparks.anchoredPosition = new Vector2(headX + SparkOffset.x, -TomatoY - SparkOffset.y);
         }
 
         void Update()
@@ -114,101 +193,80 @@ namespace TomatoSlam
             float dt = Time.unscaledDeltaTime;
             time += dt;
 
-            // fade from black
-            if (!leaving) blackout.color = new Color(0.08f, 0.02f, 0.01f, Mathf.Clamp01(1f - time * 2.5f));
+            // Fit the artwork to the screen (fill, keep aspect).
+            Vector2 c = canvasRect.rect.size;
+            float zoom = Mathf.Lerp(1.06f, 1f, Mathf.SmoothStep(0f, 1f, time / 1.6f));
+            float s = Mathf.Max(c.x / ArtW, c.y / ArtH) * zoom;
+            art.localScale = new Vector3(s, s, 1f);
 
-            // glow pulse
-            float pulse = 1f + 0.04f * Mathf.Sin(time * 2.2f);
-            glow.localScale = new Vector3(pulse, pulse, 1f);
+            // Fade in, bar rises in
+            blackout.color = new Color(0.08f, 0.02f, 0.01f, Mathf.Clamp01(1f - time * 2.5f));
+            float barIn = Mathf.SmoothStep(0f, 1f, (time - 0.3f) / 0.5f);
+            barGroup.alpha = barIn;
+            bar.anchoredPosition = new Vector2(0f, (1f - barIn) * -40f);
 
-            // letters: pop with overshoot, then a gentle wave
-            for (int i = 0; i < letters.Count; i++)
+            // Progress = real loading, but never faster than the minimum duration.
+            float real = loading != null ? Mathf.Clamp01(loading.progress / 0.9f) : 1f;
+            float target = Mathf.Min(real, Mathf.Clamp01((time - 0.4f) / Mathf.Max(0.5f, minimumDuration - 0.8f)));
+            shown = Mathf.MoveTowards(shown, target, dt * 0.8f);
+            SetProgress(shown);
+
+            // Long stretchy squelch: fades in with the bar, stretches higher as it fills, fades out at 100%.
+            if (stretch != null)
             {
-                var l = letters[i];
-                if (time < l.Delay) continue;
-                l.T = Mathf.Min(1f, l.T + dt / 0.45f);
-                float s = Overshoot(l.T);
-                l.Rt.localScale = new Vector3(s, s, 1f);
-                float wave = l.T >= 1f ? Mathf.Sin(time * 3f + i * 0.5f) * 6f : 0f;
-                var p = l.Rt.anchoredPosition;
-                l.Rt.anchoredPosition = new Vector2(p.x, l.BaseY + wave);
-                l.Rt.localRotation = Quaternion.Euler(0f, 0f, (1f - l.T) * 25f * (i % 2 == 0 ? 1f : -1f));
+                float want = shown < 1f ? barIn * 0.425f * UISfx.Volume / 0.7f : 0f;
+                stretch.volume = Mathf.MoveTowards(stretch.volume, want, dt * (shown < 1f ? 2f : 6f));
+                stretch.pitch = Mathf.Lerp(0.8f, 1.3f, shown);
+                if (shown >= 1f && stretch.volume <= 0f && stretch.isPlaying) stretch.Stop();
             }
 
-            // ribbon after the title
-            if (time > 1.6f)
-            {
-                ribbonT = Mathf.Min(1f, ribbonT + dt / 0.5f);
-                float rs = Overshoot(ribbonT);
-                ribbon.localScale = new Vector3(rs, rs, 1f);
-            }
+            // Sparks pulse
+            float pulse = 0.9f + 0.15f * Mathf.Abs(Mathf.Sin(time * 7f));
+            sparks.localScale = new Vector3(pulse, pulse, 1f);
+            sparksImg.color = new Color(1f, 1f, 1f, 0.75f + 0.25f * Mathf.Sin(time * 11f));
 
-            // raining tomatoes
-            if (time > 0.3f && time < duration && time >= nextTomato)
+            // Text
+            if (shown < 1f)
             {
-                nextTomato = time + Random.Range(0.12f, 0.3f);
-                SpawnTomato();
-            }
-            for (int i = tomatoes.Count - 1; i >= 0; i--)
-            {
-                var t = tomatoes[i];
-                if (!t.Splatted)
+                loadingText.text = $"LOADING {Mathf.FloorToInt(shown * 100f)}%";
+                tipTimer += dt;
+                if (tipTimer > 2.4f)
                 {
-                    t.Vy -= 2400f * dt;
-                    var p = t.Rt.anchoredPosition + new Vector2(0f, t.Vy * dt);
-                    t.Rt.anchoredPosition = p;
-                    t.Rt.Rotate(0f, 0f, 200f * dt);
-                    if (p.y <= t.GroundY)
-                    {
-                        // SPLAT
-                        t.Splatted = true;
-                        foreach (Transform c in t.Rt) Destroy(c.gameObject);
-                        t.Img.sprite = RuntimeSprites.Splat;
-                        t.Img.color = new Color(0.78f, 0.1f, 0.06f, 0.95f);
-                        t.Rt.localRotation = Quaternion.Euler(0f, 0f, Random.Range(0f, 360f));
-                        t.Rt.sizeDelta = new Vector2(150f, 70f);
-                        t.Rt.localScale = new Vector3(0.3f, 0.3f, 1f);
-                    }
-                }
-                else
-                {
-                    t.Life += dt;
-                    float s = Mathf.Min(1f, 0.3f + t.Life * 6f);
-                    t.Rt.localScale = new Vector3(s, s, 1f);
+                    tipTimer = 0f;
+                    tipIndex = (tipIndex + 1) % Tips.Length;
+                    tipText.text = Tips[tipIndex];
                 }
             }
-
-            // prompt blink
-            if (time > 1.8f) prompt.color = new Color(UIFactory.Cream.r, UIFactory.Cream.g, UIFactory.Cream.b, 0.55f + 0.45f * Mathf.Sin(time * 4f));
-
-            bool skip = time > skipAfter && (
-                (Keyboard.current != null && Keyboard.current.anyKey.wasPressedThisFrame) ||
-                (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame) ||
-                (Touchscreen.current != null && Touchscreen.current.primaryTouch.press.wasPressedThisFrame) ||
-                (Gamepad.current != null && Gamepad.current.buttonSouth.wasPressedThisFrame));
-
-            if (!leaving && (time >= duration || skip)) Leave();
-
-            if (leaving)
+            else if (doneTimer < 0f)
             {
-                fade.alpha = Mathf.MoveTowards(fade.alpha, 0f, dt * 3f);
-                if (fade.alpha <= 0f && loading != null && !loading.allowSceneActivation) loading.allowSceneActivation = true;
+                doneTimer = 0f;
+                loadingText.text = "¡VAMOS!";
+                loadingText.color = UIFactory.Saffron;
+                UISfx.Ding(1.12f);
+                UISfx.PlayClip(splatClip, 0.5f); // big tomato SPLAT at 100%
             }
-        }
 
-        void Leave()
-        {
-            leaving = true;
-            loading = SceneManager.LoadSceneAsync(nextScene);
-            if (loading != null) loading.allowSceneActivation = false;
-            else SceneManager.LoadScene(nextScene);
-        }
+            if (doneTimer >= 0f)
+            {
+                doneTimer += dt;
+                float pop = 1f + 0.25f * Mathf.Exp(-doneTimer * 8f) * Mathf.Sin(doneTimer * 30f);
+                loadingText.rectTransform.localScale = new Vector3(pop, pop, 1f);
+                if (doneTimer > 0.55f && !activated)
+                {
+                    activated = true;
+                    if (loading != null) loading.allowSceneActivation = true; // switch scenes under the overlay
+                    if (onComplete != null) { var done = onComplete; onComplete = null; done(); } // e.g. build the menu now
+                }
+            }
 
-        static float Overshoot(float t)
-        {
-            t = Mathf.Clamp01(t);
-            const float c1 = 1.9f, c3 = c1 + 1f;
-            return 1f + c3 * Mathf.Pow(t - 1f, 3f) + c1 * Mathf.Pow(t - 1f, 2f);
+            // When the new scene is live (or nothing had to load), fade the overlay away.
+            if (activated && (loading == null || loading.isDone)) fadingOut = true;
+            if (fadingOut)
+            {
+                rootGroup.alpha = Mathf.MoveTowards(rootGroup.alpha, 0f, dt * 3f);
+                rootGroup.blocksRaycasts = false;
+                if (rootGroup.alpha <= 0f) Destroy(gameObject);
+            }
         }
     }
 }

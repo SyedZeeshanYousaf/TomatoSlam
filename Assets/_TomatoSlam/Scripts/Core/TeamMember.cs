@@ -27,6 +27,9 @@ namespace TomatoSlam
         public Team Team => team;
         public string DisplayName => displayName;
         public bool IsHuman => isHuman;
+
+        /// <summary>Packed avatar look (skin, hair, trousers, shoes), -1 = the default dummy. See PlayerProfile.</summary>
+        public int Look { get; private set; } = -1;
         public Color TeamColor => TeamInfo.GetColor(team);
 
         public RednessHealth Health { get; private set; }
@@ -50,6 +53,14 @@ namespace TomatoSlam
             isHuman = human;
             gameObject.name = $"{TeamInfo.GetName(newTeam)}_{newName}";
             ApplyTeamColor();
+        }
+
+        /// <summary>Dress this fighter in a player's look (skin, hair, trousers, shoes).</summary>
+        public void SetLook(int look)
+        {
+            Look = look;
+            var avatar = AvatarLook.On(this);
+            if (avatar != null) avatar.Apply(look);
         }
 
         /// <summary>Editor/builder hook.</summary>

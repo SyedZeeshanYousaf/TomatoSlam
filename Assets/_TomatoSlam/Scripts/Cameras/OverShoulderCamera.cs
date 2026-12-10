@@ -4,6 +4,10 @@ namespace TomatoSlam
 {
     /// <summary>
     /// Third-person over-the-shoulder camera with wall collision and an aim zoom while charging a throw.
+    /// Tomato Slam moments:
+    ///  - your tomato hits someone, or a tomato hits you: a quick zoom punch + small shake (no slow motion);
+    ///  - you knock someone out: SLOW MOTION with a zoom-in, then back to speed.
+    ///    (Online the game can't slow down time for everyone, so there it's the zoom + shake only.)
     /// </summary>
     [RequireComponent(typeof(Camera))]
     public class OverShoulderCamera : MonoBehaviour
@@ -26,8 +30,21 @@ namespace TomatoSlam
         [SerializeField] float collisionRadius = 0.22f;
         [SerializeField] float pivotSmoothTime = 0.04f;
 
+        [Header("Slam effects")]
+        [Tooltip("Zoom punch (degrees of FOV) when your tomato hits someone.")]
+        [SerializeField] float hitFovKick = 5f;
+        [SerializeField] float hitShake = 0.05f;
+        [Tooltip("Game speed during a knockout slow-motion (0.25 = 4x slower).")]
+        [SerializeField, Range(0.05f, 1f)] float slowMoScale = 0.25f;
+        [Tooltip("Slow motion length in real seconds.")]
+        [SerializeField] float slowMoDuration = 1.1f;
+        [SerializeField] float slowMoFovKick = 14f;
+
         Camera cam;
         float aimBlend;
+        float fovKick, shake, slowTimer;
+        float baseFixedDelta = 0.02f;
+        MatchManager subscribed;
         Vector3 smoothedPivot;
         Vector3 pivotVelocity;
 
@@ -43,6 +60,7 @@ namespace TomatoSlam
         void Awake()
         {
             cam = GetComponent<Camera>();
+            baseFixedDelta = Time.timeScale > 0.99f ? Time.fixedDeltaTime : 0.02f;
             if (target != null) SetTarget(target, true);
         }
 
@@ -63,8 +81,90 @@ namespace TomatoSlam
             Pitch = Mathf.Clamp(Pitch - delta.y, minPitch, maxPitch);
         }
 
+        void OnEnable() => RednessHealth.AnyHit += OnAnyHit;
+
+        void OnDisable()
+        {
+            RednessHealth.AnyHit -= OnAnyHit;
+            if (subscribed != null) subscribed.Elimination -= OnElimination;
+            subscribed = null;
+            EndSlowMo();
+        }
+
+        void OnDestroy() => EndSlowMo();
+
+        TeamMember Me => MatchManager.Instance != null ? MatchManager.Instance.LocalPlayer : null;
+
+        void OnAnyHit(RednessHealth victim, TeamMember attacker)
+        {
+            var me = Me;
+            if (me == null) return;
+            bool hitByMe = attacker == me;
+            bool hitOnMe = victim != null && victim.gameObject == me.gameObject;
+            if (hitByMe || hitOnMe)
+            {
+                fovKick = Mathf.Max(fovKick, hitFovKick);   // SPLAT! small zoom punch + shake
+                shake = Mathf.Max(shake, hitShake);
+            }
+        }
+
+        void OnElimination(TeamMember victim, TeamMember attacker)
+        {
+            var me = Me;
+            if (me == null) return;
+            if (attacker == me && victim != me) StartSlowMo(); // only when YOU knock someone out
+        }
+
+        /// <summary>Slow-motion + zoom (e.g. for a knockout). Safe to call any time.</summary>
+        public void StartSlowMo()
+        {
+            slowTimer = slowMoDuration;
+            fovKick = Mathf.Max(fovKick, slowMoFovKick);
+            shake = Mathf.Max(shake, hitShake * 2f);
+            UISfx.Whoosh();
+        }
+
+        void UpdateSlamEffects(float udt)
+        {
+            if (subscribed != MatchManager.Instance)
+            {
+                if (subscribed != null) subscribed.Elimination -= OnElimination;
+                subscribed = MatchManager.Instance;
+                if (subscribed != null) subscribed.Elimination += OnElimination;
+            }
+
+            if (slowTimer > 0f)
+            {
+                slowTimer -= udt;
+                float t = 1f - Mathf.Clamp01(slowTimer / slowMoDuration);       // 0 -> 1
+                float speed = t < 0.7f ? slowMoScale : Mathf.Lerp(slowMoScale, 1f, Mathf.SmoothStep(0f, 1f, (t - 0.7f) / 0.3f));
+                if (!NetBridge.IsOnline) SetTimeScale(speed);                  // online: never slow the shared match
+                if (slowTimer <= 0f) EndSlowMo();
+                fovKick = Mathf.MoveTowards(fovKick, 0f, udt * slowMoFovKick * 0.6f); // hold the zoom, ease out
+            }
+            else
+            {
+                fovKick = Mathf.MoveTowards(fovKick, 0f, udt * 40f);           // quick punch
+            }
+            shake = Mathf.MoveTowards(shake, 0f, udt * 0.35f);
+        }
+
+        void SetTimeScale(float s)
+        {
+            Time.timeScale = s;
+            Time.fixedDeltaTime = baseFixedDelta * s; // keep physics (flying tomatoes) smooth in slow motion
+        }
+
+        void EndSlowMo()
+        {
+            slowTimer = 0f;
+            if (!Mathf.Approximately(Time.timeScale, 1f) && !NetBridge.IsOnline) SetTimeScale(1f);
+        }
+
         void LateUpdate()
         {
+            float udt = Time.unscaledDeltaTime;
+            UpdateSlamEffects(udt);
             if (target == null) return;
 
             aimBlend = Mathf.MoveTowards(aimBlend, Aiming ? 1f : 0f, aimBlendSpeed * Time.deltaTime);
@@ -97,8 +197,15 @@ namespace TomatoSlam
                 camPos = shoulder + back / backLen * Mathf.Max(0.2f, backHit.distance);
             }
 
+            // Shake (smooth noise, real time so it also shakes in slow motion).
+            if (shake > 0.0005f)
+            {
+                float tt = Time.unscaledTime * 28f;
+                camPos += rot * new Vector3((Mathf.PerlinNoise(tt, 0.3f) - 0.5f) * 2f, (Mathf.PerlinNoise(0.7f, tt) - 0.5f) * 2f, 0f) * shake;
+            }
+
             transform.SetPositionAndRotation(camPos, rot);
-            cam.fieldOfView = Mathf.Lerp(normalFov, aimFov, aimBlend);
+            cam.fieldOfView = Mathf.Lerp(normalFov, aimFov, aimBlend) - fovKick;
         }
 
         /// <summary>The world point under the crosshair (screen centre).</summary>
