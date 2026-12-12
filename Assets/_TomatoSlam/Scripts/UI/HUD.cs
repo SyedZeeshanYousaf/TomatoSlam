@@ -253,8 +253,8 @@ namespace TomatoSlam
                 new Vector2(-32f, 32f), new Vector2(300f, 110f));
             UIFactory.CreateImage("TomatoIcon", panel.transform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
                 new Vector2(24f, 0f), new Vector2(58f, 58f), UIFactory.TomatoRed, RuntimeSprites.Circle);
-            ammoText = UIFactory.CreateText("Ammo", panel.transform, "x10", 54, Color.white, TextAnchor.MiddleLeft,
-                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(96f, 4f), new Vector2(120f, 60f));
+            ammoText = UIFactory.CreateText("Ammo", panel.transform, "x100", 54, Color.white, TextAnchor.MiddleLeft,
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(96f, 4f), new Vector2(190f, 60f)); // wide enough for x100
             UIFactory.CreateText("Label", panel.transform, "TOMATOES", 20, UIFactory.Cream, TextAnchor.UpperRight,
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-20f, -14f), new Vector2(140f, 26f));
         }
@@ -422,13 +422,20 @@ namespace TomatoSlam
                         ? $"Your shirt is fully red. You're out!  Watching {spectated.DisplayName}"
                         : "Your shirt is fully red. You're out!";
                 }
+                else if (Time.time - thrower.LastRestockTime < 1.2f && thrower.LastRestockGiven > 0)
+                {
+                    prompt = $"+{thrower.LastRestockGiven} tomatoes!";
+                }
                 else if (thrower.NearCrate && thrower.Ammo < thrower.MaxAmmo)
                 {
-                    prompt = "Refilling tomatoes...";
+                    float left = Mathf.Max(0f, (1f - thrower.RestockProgress) * thrower.RestockTime);
+                    prompt = thrower.RestockProgress > 0f
+                        ? $"Restocking tomatoes... {left:0.0}s"
+                        : "Restocking tomatoes...";
                 }
                 else if (thrower.Ammo == 0)
                 {
-                    prompt = "Out of tomatoes! Run to a crate";
+                    prompt = "Out of tomatoes! Run to a tomato cart";
                 }
             }
             promptText.text = prompt;

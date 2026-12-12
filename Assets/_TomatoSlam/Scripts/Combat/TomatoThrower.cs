@@ -22,10 +22,12 @@ namespace TomatoSlam
         [SerializeField] Transform throwPoint;
 
         [Header("Ammo")]
-        [Tooltip("TESTING: never run out of tomatoes. Turn off for real matches.")]
-        [SerializeField] bool infiniteAmmo = true;
-        [SerializeField] int maxAmmo = 10;
-        [SerializeField] float refillInterval = 0.25f;
+        [Tooltip("Tomatoes every fighter starts a round with (and the most one can carry).")]
+        [SerializeField] int ammoCapacity = 100;
+        [Tooltip("Seconds a living fighter must stand at a tomato cart before the restock arrives.")]
+        [SerializeField] float restockTime = 2f;
+        [Tooltip("Tomatoes added each time that timer finishes.")]
+        [SerializeField] int restockAmount = 25;
 
         [Header("Throw")]
         [SerializeField] float minSpeed = 16f;
@@ -43,7 +45,7 @@ namespace TomatoSlam
         Collider[] ownColliders;
         IThrowAnimator throwAnimator;
         float lastThrowTime = -10f;
-        float nextRefillTime;
+        float restockTimer;
 
         bool hasPending;
         Vector3 pendingTarget;
@@ -51,10 +53,18 @@ namespace TomatoSlam
         float pendingDeadline;
 
         public int Ammo { get; private set; }
-        public int MaxAmmo => maxAmmo;
+        public int MaxAmmo => ammoCapacity;
         public bool IsCharging { get; private set; }
         public float Charge { get; private set; }
         public bool NearCrate { get; private set; }
+
+        /// <summary>0..1 progress of the cart timer while standing at a cart (host / offline only).</summary>
+        public float RestockProgress => restockTime > 0f ? Mathf.Clamp01(restockTimer / restockTime) : 0f;
+        public int RestockAmount => restockAmount;
+        public float RestockTime => restockTime;
+        /// <summary>Time.time of the last restock and how many tomatoes it gave (host / offline only).</summary>
+        public float LastRestockTime { get; private set; } = -10f;
+        public int LastRestockGiven { get; private set; }
         public bool IsThrowing => hasPending;
         public Tomato TomatoPrefab => tomatoPrefab;
         public Collider[] OwnColliders => ownColliders;
@@ -83,7 +93,7 @@ namespace TomatoSlam
         {
             member = GetComponent<TeamMember>();
             ownColliders = GetComponentsInChildren<Collider>(true);
-            Ammo = maxAmmo;
+            Ammo = ammoCapacity;
         }
 
         /// <summary>Client: mirror the host's values for the HUD and animation.</summary>
@@ -103,11 +113,24 @@ namespace TomatoSlam
 
             if (hasPending && Time.time >= pendingDeadline) ReleaseFromAnimation();
 
+            // Tomato cart: stand next to it for restockTime seconds and get restockAmount tomatoes.
+            // Only living fighters can restock, and leaving the cart (or dying) restarts the timer.
             NearCrate = member != null && member.IsAlive && TomatoCrate.AnyInRange(transform.position);
-            if (NearCrate && Ammo < maxAmmo && Time.time >= nextRefillTime)
+            if (NearCrate && Ammo < ammoCapacity)
             {
-                Ammo++;
-                nextRefillTime = Time.time + refillInterval;
+                restockTimer += Time.deltaTime;
+                if (restockTimer >= restockTime)
+                {
+                    int before = Ammo;
+                    Ammo = Mathf.Min(ammoCapacity, Ammo + restockAmount);
+                    LastRestockGiven = Ammo - before;
+                    LastRestockTime = Time.time;
+                    restockTimer = 0f; // still at the cart? the next batch starts counting right away
+                }
+            }
+            else
+            {
+                restockTimer = 0f;
             }
         }
 
@@ -180,12 +203,14 @@ namespace TomatoSlam
             Tomato tomato = Instantiate(tomatoPrefab, origin, UnityEngine.Random.rotation);
             tomato.Launch(velocity, member, baseRedness + fullChargeBonus * Mathf.Clamp01(charge), ownColliders);
             NetBridge.TomatoLaunched?.Invoke(this, origin, velocity);
-            if (!infiniteAmmo) Ammo--;
+            Ammo--;
         }
 
+        /// <summary>Back to a full 100 (start of every round).</summary>
         public void Refill()
         {
-            Ammo = maxAmmo;
+            Ammo = ammoCapacity;
+            restockTimer = 0f;
             hasPending = false;
             CancelCharge();
         }
