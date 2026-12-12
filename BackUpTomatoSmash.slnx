@@ -5,6 +5,8 @@
   <Project Path="Photon.Realtime.csproj" />
   <Project Path="TomatoSlam.csproj" />
   <Project Path="Assembly-CSharp-Editor.csproj" />
+  <Project Path="TomatoSlam.Shop.Cinemachine.csproj" />
   <Project Path="TomatoSlam.Editor.csproj" />
+  <Project Path="TomatoSlam.Firebase.csproj" />
   <Project Path="Unity.Fusion.CodeGen.csproj" />
 </Solution>

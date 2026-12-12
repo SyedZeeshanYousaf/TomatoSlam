@@ -34,6 +34,10 @@ namespace TomatoSlam
         [Tooltip("Zoom punch (degrees of FOV) when your tomato hits someone.")]
         [SerializeField] float hitFovKick = 5f;
         [SerializeField] float hitShake = 0.05f;
+        [Tooltip("Camera shake (metres) when a tomato hits YOU. A little bit, felt for about a third of a second.")]
+        [SerializeField] float hitOnMeShake = 0.11f;
+        [Tooltip("How much the view also tilts while shaking (degrees per metre of shake). 0 = move only.")]
+        [SerializeField] float shakeTilt = 14f;
         [Tooltip("Game speed during a knockout slow-motion (0.25 = 4x slower).")]
         [SerializeField, Range(0.05f, 1f)] float slowMoScale = 0.25f;
         [Tooltip("Slow motion length in real seconds.")]
@@ -104,7 +108,7 @@ namespace TomatoSlam
             if (hitByMe || hitOnMe)
             {
                 fovKick = Mathf.Max(fovKick, hitFovKick);   // SPLAT! small zoom punch + shake
-                shake = Mathf.Max(shake, hitShake);
+                shake = Mathf.Max(shake, hitOnMe ? hitOnMeShake : hitShake); // a hit ON you shakes a bit more
             }
         }
 
@@ -198,13 +202,20 @@ namespace TomatoSlam
             }
 
             // Shake (smooth noise, real time so it also shakes in slow motion).
+            Quaternion finalRot = rot;
             if (shake > 0.0005f)
             {
                 float tt = Time.unscaledTime * 28f;
-                camPos += rot * new Vector3((Mathf.PerlinNoise(tt, 0.3f) - 0.5f) * 2f, (Mathf.PerlinNoise(0.7f, tt) - 0.5f) * 2f, 0f) * shake;
+                float nx = (Mathf.PerlinNoise(tt, 0.3f) - 0.5f) * 2f;
+                float ny = (Mathf.PerlinNoise(0.7f, tt) - 0.5f) * 2f;
+                camPos += rot * new Vector3(nx, ny, 0f) * shake;
+
+                // A small tilt on top of the movement makes a hit feel like an impact.
+                float nz = (Mathf.PerlinNoise(tt, 5.1f) - 0.5f) * 2f;
+                finalRot = rot * Quaternion.Euler(ny * shake * shakeTilt, nx * shake * shakeTilt, nz * shake * shakeTilt);
             }
 
-            transform.SetPositionAndRotation(camPos, rot);
+            transform.SetPositionAndRotation(camPos, finalRot);
             cam.fieldOfView = Mathf.Lerp(normalFov, aimFov, aimBlend) - fovKick;
         }
 

@@ -5,7 +5,7 @@ using UnityEngine.UI;
 namespace TomatoSlam
 {
     /// <summary>
-    /// Splash + loading screen. Shows the Tomato Slam artwork full-screen and turns its loading bar into a real one:
+    /// Splash + loading screen (opens the GameLobby). Shows the Tomato Slam artwork full-screen and turns its loading bar into a real one:
     /// the red fill grows with the actual loading progress of the main menu, the tomato rolls along the end of the
     /// fill with its sparks pulsing, "LOADING 45%" counts up and gameplay tips rotate underneath.
     /// Art lives in Assets/_TomatoSlam/Resources/Splash (background, bar frame, fill, tomato, sparks).
@@ -44,7 +44,7 @@ namespace TomatoSlam
         /// <summary>Runs once the bar has reached 100% (e.g. builds the main menu), just before the overlay fades.</summary>
         System.Action onComplete;
 
-        [SerializeField] string nextScene = "MainMenu";
+        [SerializeField] string nextScene = "GameLobby";
         [Tooltip("The bar never fills faster than this (seconds), so the splash is always seen.")]
         [SerializeField] float minimumDuration = 3f;
 
@@ -58,20 +58,27 @@ namespace TomatoSlam
 
         static readonly string[] Tips =
         {
-            "TIP: Hold to charge a stronger throw, release to slam!",
-            "TIP: A shirt that's 100% red is out of the round.",
-            "TIP: Stand next to a crate to refill your tomatoes.",
-            "TIP: Missed tomatoes paint the street red... then the flood comes!",
-            "TIP: Wading through tomato juice slows everyone down.",
-            "TIP: Hold TAB (or the crown) to see the leaderboard."
+            "Hold to charge a stronger throw, release to slam!",
+            "A shirt that's 100% red is out of the round.",
+            "Stand next to a crate to refill your tomatoes.",
+            "Missed tomatoes paint the street red... then the flood comes!",
+            "Wading through tomato juice slows everyone down.",
+            "Hold TAB (or the crown) to see the leaderboard.",
+            "Change your colours in CUSTOMIZE, from the lobby.",
+            "Out of tomatoes? Uncle Fumy's TOMATO SHOP has fresh ones.",
+            "Win matches to earn XP and climb from Bronze to Tomato Legend.",
+            "Make an account (or use Google) to keep your progress on any phone."
         };
 
-        RectTransform canvasRect, art, fill, tomato, sparks, bar;
-        Image blackout, sparksImg;
-        Text loadingText, tipText;
-        CanvasGroup barGroup;
+        // The loading screen UI lives in the scene as normal objects under "Loading Canvas".
+        // Build it with: right-click this component > Build Loading Screen UI (Edit Mode), then save the scene.
+        [Header("Loading screen UI in the scene (filled by 'Build Loading Screen UI')")]
+        [SerializeField] RectTransform canvasRect;
+        [SerializeField] RectTransform art, bar, fill, tomato, sparks, tipBoard;
+        [SerializeField] Image blackout, sparksImg;
+        [SerializeField] Text loadingText, tipText;
+        [SerializeField] CanvasGroup barGroup, rootGroup;
         AsyncOperation loading;
-        CanvasGroup rootGroup;
 
         // Tomato SFX: one long, stretchy squelch for the whole bar (pitch rises as it fills), a big splat at 100%.
         AudioSource stretch;
@@ -86,11 +93,20 @@ namespace TomatoSlam
             FirstLoadDone = true;
             DontDestroyOnLoad(gameObject); // stay on top while the next scene loads underneath
 
-            var canvas = UIFactory.CreateCanvas("Loading Canvas", 1000);
-            canvas.transform.SetParent(transform, false);
-            canvasRect = (RectTransform)canvas.transform;
-            rootGroup = canvas.gameObject.AddComponent<CanvasGroup>();
-            Build(canvas.transform);
+            // Use the UI saved in the scene. Only when there is none (e.g. Play pressed straight in GameLobby,
+            // which spawns this overlay from code) is it built here as a fallback.
+            if (canvasRect == null) CreateUI();
+
+            // start state (the edit-mode preview shows the bar half full; Play always starts from 0)
+            time = 0f; shown = 0f; lastFillWidth = 0f; tomatoAngle = 0f;
+            blackout.color = new Color(0.08f, 0.02f, 0.01f, 1f);
+            barGroup.alpha = 0f;
+            rootGroup.alpha = 1f;
+            rootGroup.blocksRaycasts = true;
+            loadingText.text = "LOADING 0%";
+            tipIndex = Random.Range(0, Tips.Length);
+            tipText.text = Tips[tipIndex];
+            SetProgress(0f);
 
             splatClip = Sfx("squishsplat_impact");
             var clip = Sfx("loading_stretch");
@@ -112,6 +128,59 @@ namespace TomatoSlam
                 if (loading != null) loading.allowSceneActivation = false;
             }
         }
+
+        /// <summary>Creates the loading screen UI under this object and links it to the fields above.</summary>
+        void CreateUI()
+        {
+            var canvas = UIFactory.CreateCanvas("Loading Canvas", 1000);
+            canvas.transform.SetParent(transform, false);
+            canvasRect = (RectTransform)canvas.transform;
+            rootGroup = canvas.gameObject.AddComponent<CanvasGroup>();
+            Build(canvas.transform);
+        }
+
+#if UNITY_EDITOR
+        /// <summary>
+        /// Builds the loading screen UI as real objects in the scene (Canvas, artwork, bar, tomato, tip board, texts),
+        /// using the PNGs in Resources/Splash and Art/Textures/MenuUI, so you can see and edit it without Play mode.
+        /// </summary>
+        [ContextMenu("Build Loading Screen UI (Edit Mode)")]
+        void BakeInEditor()
+        {
+            if (Application.isPlaying) { Debug.LogWarning("[Loading] Stop Play mode first."); return; }
+            var old = transform.Find("Loading Canvas");
+            if (old != null)
+            {
+                if (!UnityEditor.EditorUtility.DisplayDialog("Build Loading Screen UI",
+                        "This replaces 'Loading Canvas' (and your edits in it). Continue?", "Build", "Cancel")) return;
+                UnityEditor.Undo.DestroyObjectImmediate(old.gameObject);
+            }
+
+            bool hadEventSystem = FindFirstObjectByType<UnityEngine.EventSystems.EventSystem>() != null;
+            UnityEditor.Undo.RecordObject(this, "Build Loading Screen UI");
+            CreateUI();
+            UnityEditor.Undo.RegisterCreatedObjectUndo(canvasRect.gameObject, "Build Loading Screen UI");
+            if (!hadEventSystem)
+            {
+                var es = FindFirstObjectByType<UnityEngine.EventSystems.EventSystem>();
+                if (es != null) UnityEditor.Undo.RegisterCreatedObjectUndo(es.gameObject, "Build Loading Screen UI");
+            }
+
+            // Edit-mode preview: the screen as it looks mid-load. Play mode resets all of this on its first frame.
+            blackout.color = new Color(0.08f, 0.02f, 0.01f, 0f);
+            barGroup.alpha = 1f;
+            float s = Mathf.Max(1920f / ArtW, 1080f / ArtH); // fill the 1920x1080 reference screen
+            art.localScale = new Vector3(s, s, 1f);
+            shown = 1f; lastFillWidth = 0f; tomatoAngle = 0f;
+            SetProgress(0.45f);
+            shown = 0f;
+            loadingText.text = "LOADING 45%";
+
+            UnityEditor.EditorUtility.SetDirty(this);
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(gameObject.scene);
+            Debug.Log("[Loading] Loading screen UI built under 'Loading Canvas'. Move/restyle it freely (keep the names). Save the scene with Ctrl+S.");
+        }
+#endif
 
         static Sprite Load(string name) => Resources.Load<Sprite>("Splash/" + name);
 
@@ -160,8 +229,18 @@ namespace TomatoSlam
 
             loadingText = UIFactory.CreateHeading("Loading", art, "LOADING 0%", 46, UIFactory.Cream, TextAnchor.MiddleCenter,
                 new Vector2(0f, 1f), new Vector2(0.5f, 0.5f), new Vector2(ArtW * 0.5f - 40f, -818f), new Vector2(900f, 64f));
-            tipText = UIFactory.CreateText("Tip", art, Tips[0], 26, new Color(0.3f, 0.1f, 0.04f), TextAnchor.MiddleCenter,
-                new Vector2(0f, 1f), new Vector2(0.5f, 0.5f), new Vector2(ArtW * 0.5f - 40f, -862f), new Vector2(1300f, 40f));
+            // tip board: dark wooden pill with a tomato and a "TIP" plank, the tip text fades between tips
+            tipBoard = UIFactory.CreateImage("TipBoard", art, new Vector2(0f, 1f), new Vector2(0.5f, 0.5f),
+                new Vector2(ArtW * 0.5f - 40f, -884f), new Vector2(1240f, 76f), Color.white, MenuArt.Get(MenuArt.Pill)).rectTransform;
+            UIFactory.CreateImage("TipTomato", tipBoard, new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(44f, 4f),
+                new Vector2(78f, 78f), Color.white, MenuArt.Get(MenuArt.IconTomato));
+            var tipTag = UIFactory.CreateImage("TipTag", tipBoard, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(86f, 2f),
+                new Vector2(108f, 50f), MenuKit.Gold, MenuArt.Get(MenuArt.Plank));
+            MenuKit.NoDropShadow(UIFactory.CreateHeading("TipTagLabel", tipTag.transform, "TIP", 30, MenuKit.Brown, TextAnchor.MiddleCenter,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 1f), new Vector2(108f, 50f)));
+            tipText = UIFactory.CreateHeading("Tip", tipBoard, Tips[0], 28, MenuKit.Cream, TextAnchor.MiddleCenter,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(60f, 2f), new Vector2(1000f, 60f));
+            MenuKit.NoDropShadow(tipText);
             tipIndex = Random.Range(0, Tips.Length);
             tipText.text = Tips[tipIndex];
 
@@ -230,12 +309,15 @@ namespace TomatoSlam
             {
                 loadingText.text = $"LOADING {Mathf.FloorToInt(shown * 100f)}%";
                 tipTimer += dt;
-                if (tipTimer > 2.4f)
+                if (tipTimer > 2.8f)
                 {
                     tipTimer = 0f;
                     tipIndex = (tipIndex + 1) % Tips.Length;
                     tipText.text = Tips[tipIndex];
                 }
+                // each new tip pops in
+                float pop = 1f + 0.12f * Mathf.Exp(-tipTimer * 10f);
+                tipText.rectTransform.localScale = new Vector3(pop, pop, 1f);
             }
             else if (doneTimer < 0f)
             {

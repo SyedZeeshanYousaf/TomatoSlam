@@ -59,19 +59,44 @@ namespace TomatoSlam
     /// </summary>
     public class MobileControls : MonoBehaviour
     {
-        RectTransform root;
-        Image throwCharge, throwFace;
-        GameObject cancelButton;
-        CanvasGroup group;
+        // ---- saved in the scene by HUD "Build HUD (Edit Mode)" (under HUD Canvas/TouchControls)
+        [Header("Touch controls in the scene (filled by 'Build HUD')")]
+        [SerializeField] RectTransform root;
+        [SerializeField] Image throwCharge, throwFace;
+        [SerializeField] GameObject cancelButton;
+        [SerializeField] CanvasGroup group;
+        [SerializeField] TouchButton throwTouch, cancelTouch, jumpTouch, pauseTouch, boardTouch;
 
         /// <summary>Hidden while the pause menu is open.</summary>
         public bool Hidden { get; set; }
 
-        public void Build(Transform canvas, Action onPause)
+        /// <summary>What the pause button does (set by the HUD).</summary>
+        public Action OnPause;
+
+        void Start()
         {
             TouchInput.Active = TouchInput.ShouldShow();
-            if (!TouchInput.Active) return;
+            if (root == null) return;
+            root.gameObject.SetActive(TouchInput.Active);
 
+            // button actions are hooked up here (not saved in the scene)
+            if (throwTouch != null)
+            {
+                throwTouch.onDown = () => { TouchInput.FireHeld = true; TouchInput.PressFire(); };
+                throwTouch.onUp = () => TouchInput.FireHeld = false;
+            }
+            if (cancelTouch != null) cancelTouch.onDown = () => { TouchInput.PressCancel(); TouchInput.FireHeld = false; };
+            if (jumpTouch != null) jumpTouch.onDown = TouchInput.PressJump;
+            if (pauseTouch != null) pauseTouch.onDown = () => OnPause?.Invoke();
+            if (boardTouch != null)
+            {
+                boardTouch.onDown = () => TouchInput.BoardHeld = true;
+                boardTouch.onUp = () => TouchInput.BoardHeld = false;
+            }
+        }
+
+        public void Build(Transform canvas)
+        {
             root = UIFactory.Stretch("TouchControls", canvas);
             group = root.gameObject.AddComponent<CanvasGroup>();
 
@@ -102,30 +127,26 @@ namespace TomatoSlam
                 new Vector2(70f, 64f), new Color(0.95f, 0.25f, 0.15f), RuntimeSprites.Circle);
             UIFactory.CreateImage("Stem", icon.transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, -4f),
                 new Vector2(28f, 12f), UIFactory.Olive, RuntimeSprites.Rounded);
-            var fire = throwBtn.gameObject.AddComponent<TouchButton>();
-            fire.onDown = () => { TouchInput.FireHeld = true; TouchInput.PressFire(); };
-            fire.onUp = () => TouchInput.FireHeld = false;
-            fire.aimWhileHeld = true;
+            throwTouch = throwBtn.gameObject.AddComponent<TouchButton>();
+            throwTouch.aimWhileHeld = true;
 
             // CANCEL (only while charging)
             var cancel = RoundButton("Cancel", new Vector2(1f, 0f), new Vector2(-440f, 470f), 110f, UIFactory.DarkButton, "X", 44);
-            cancel.gameObject.AddComponent<TouchButton>().onDown = () => { TouchInput.PressCancel(); TouchInput.FireHeld = false; };
+            cancelTouch = cancel.gameObject.AddComponent<TouchButton>();
             cancelButton = cancel.gameObject;
             cancelButton.SetActive(false);
 
             // JUMP
             var jump = RoundButton("Jump", new Vector2(1f, 0f), new Vector2(-470f, 200f), 140f, UIFactory.Azul, "JUMP", 26);
-            jump.gameObject.AddComponent<TouchButton>().onDown = TouchInput.PressJump;
+            jumpTouch = jump.gameObject.AddComponent<TouchButton>();
 
             // PAUSE + LEADERBOARD (top right, under the yellow team panel)
             var pause = RoundButton("Pause", new Vector2(1f, 1f), new Vector2(-82f, -205f), 92f, UIFactory.DarkButton, "II", 34);
-            pause.gameObject.AddComponent<TouchButton>().onDown = () => onPause?.Invoke();
+            pauseTouch = pause.gameObject.AddComponent<TouchButton>();
             var board = RoundButton("Board", new Vector2(1f, 1f), new Vector2(-190f, -205f), 92f, UIFactory.DarkButton, "", 30);
             UIFactory.CreateImage("Crown", board.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero,
                 new Vector2(52f, 52f), UIFactory.Gold, RuntimeSprites.Crown);
-            var boardBtn = board.gameObject.AddComponent<TouchButton>();
-            boardBtn.onDown = () => TouchInput.BoardHeld = true;
-            boardBtn.onUp = () => TouchInput.BoardHeld = false;
+            boardTouch = board.gameObject.AddComponent<TouchButton>();
         }
 
         Image RoundButton(string name, Vector2 anchor, Vector2 position, float size, Color color, string label, int fontSize)
@@ -150,6 +171,11 @@ namespace TomatoSlam
         void Update()
         {
             if (root == null) return;
+            if (!TouchInput.Active)
+            {
+                if (root.gameObject.activeSelf) root.gameObject.SetActive(false);
+                return;
+            }
             var match = MatchManager.Instance;
             var local = match != null ? match.LocalPlayer : null;
             bool alive = local != null && local.IsAlive;
@@ -176,135 +202,7 @@ namespace TomatoSlam
         }
     }
 
-    /// <summary>Floating joystick: the base appears under the thumb, the knob follows (clamped).</summary>
-    public class VirtualJoystick : MonoBehaviour, IPointerDownHandler, IDragHandler, IPointerUpHandler
-    {
-        const float Radius = 115f;
-        RectTransform zone, stickBase, knob;
-        Image baseImg, knobImg;
-        Vector2 home;
-        int pointer = -100;
 
-        public void Build(Vector2 homePosition)
-        {
-            zone = (RectTransform)transform;
-            home = homePosition;
-            baseImg = UIFactory.CreateImage("Base", zone, Vector2.zero, new Vector2(0.5f, 0.5f), home, new Vector2(Radius * 2.2f, Radius * 2.2f),
-                new Color(UIFactory.Azul.r, UIFactory.Azul.g, UIFactory.Azul.b, 0.35f), RuntimeSprites.Circle);
-            UIFactory.CreateImage("Rim", baseImg.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero,
-                new Vector2(Radius * 2.2f, Radius * 2.2f), new Color(UIFactory.Gold.r, UIFactory.Gold.g, UIFactory.Gold.b, 0.85f), RuntimeSprites.Ring);
-            // four little direction tiles
-            for (int i = 0; i < 4; i++)
-            {
-                float a = i * Mathf.PI * 0.5f;
-                var d = UIFactory.CreateImage("Dot" + i, baseImg.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                    new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * Radius * 0.82f, new Vector2(18f, 18f), UIFactory.Saffron, RuntimeSprites.Circle);
-                d.raycastTarget = false;
-            }
-            stickBase = baseImg.rectTransform;
-            knobImg = UIFactory.CreateImage("Knob", stickBase, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero,
-                new Vector2(110f, 110f), UIFactory.TomatoRed, RuntimeSprites.Circle);
-            UIFactory.CreateImage("KnobRim", knobImg.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero,
-                new Vector2(110f, 110f), UIFactory.Gold, RuntimeSprites.Ring);
-            UIFactory.CreateImage("Shine", knobImg.transform, new Vector2(0.35f, 0.68f), new Vector2(0.5f, 0.5f), Vector2.zero,
-                new Vector2(30f, 22f), new Color(1f, 1f, 1f, 0.45f), RuntimeSprites.Circle);
-            knob = knobImg.rectTransform;
-            baseImg.raycastTarget = false;
-            knobImg.raycastTarget = false;
-        }
 
-        public void OnPointerDown(PointerEventData e)
-        {
-            if (pointer != -100) return;
-            pointer = e.pointerId;
-            RectTransformUtility.ScreenPointToLocalPointInRectangle(zone, e.position, e.pressEventCamera, out Vector2 local);
-            stickBase.anchoredPosition = local + zone.rect.size * zone.pivot; // zone-local -> anchored (anchor at bottom-left)
-            OnDrag(e);
-        }
 
-        public void OnDrag(PointerEventData e)
-        {
-            if (e.pointerId != pointer) return;
-            RectTransformUtility.ScreenPointToLocalPointInRectangle(stickBase, e.position, e.pressEventCamera, out Vector2 local);
-            Vector2 offset = Vector2.ClampMagnitude(local, Radius);
-            knob.anchoredPosition = offset;
-            Vector2 v = offset / Radius;
-            TouchInput.Move = v.magnitude < 0.12f ? Vector2.zero : v; // small dead zone
-        }
-
-        public void OnPointerUp(PointerEventData e)
-        {
-            if (e.pointerId != pointer) return;
-            pointer = -100;
-            knob.anchoredPosition = Vector2.zero;
-            TouchInput.Move = Vector2.zero;
-        }
-
-        void Update()
-        {
-            bool active = pointer != -100;
-            if (!active) stickBase.anchoredPosition = Vector2.Lerp(stickBase.anchoredPosition, home, 1f - Mathf.Exp(-10f * Time.unscaledDeltaTime));
-            float a = active ? 0.9f : 0.5f;
-            baseImg.color = new Color(UIFactory.Azul.r, UIFactory.Azul.g, UIFactory.Azul.b, 0.35f * a);
-            knobImg.color = new Color(UIFactory.TomatoRed.r, UIFactory.TomatoRed.g, UIFactory.TomatoRed.b, a + 0.1f);
-        }
-
-        void OnDisable()
-        {
-            pointer = -100;
-            TouchInput.Move = Vector2.zero;
-        }
-    }
-
-    /// <summary>Press/hold button; optional: dragging while held also aims the camera.</summary>
-    public class TouchButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDragHandler
-    {
-        public Action onDown, onUp;
-        public bool aimWhileHeld;
-        float scale = 1f, target = 1f;
-        int pointer = -100;
-
-        public void OnPointerDown(PointerEventData e)
-        {
-            if (pointer != -100) return;
-            pointer = e.pointerId;
-            target = 0.9f;
-            onDown?.Invoke();
-        }
-
-        public void OnDrag(PointerEventData e)
-        {
-            if (aimWhileHeld && e.pointerId == pointer) TouchInput.AddLook(e.delta);
-        }
-
-        public void OnPointerUp(PointerEventData e)
-        {
-            if (e.pointerId != pointer) return;
-            pointer = -100;
-            target = 1f;
-            onUp?.Invoke();
-        }
-
-        void OnDisable()
-        {
-            if (pointer != -100) onUp?.Invoke();
-            pointer = -100;
-        }
-
-        void Update()
-        {
-            scale = Mathf.Lerp(scale, target, 1f - Mathf.Exp(-20f * Time.unscaledDeltaTime));
-            transform.localScale = new Vector3(scale, scale, 1f);
-        }
-    }
-
-    /// <summary>Drag anywhere on the right half to look around.</summary>
-    public class TouchLookArea : MonoBehaviour, IPointerDownHandler, IDragHandler, IPointerUpHandler
-    {
-        int pointer = -100;
-
-        public void OnPointerDown(PointerEventData e) { if (pointer == -100) pointer = e.pointerId; }
-        public void OnDrag(PointerEventData e) { if (e.pointerId == pointer) TouchInput.AddLook(e.delta); }
-        public void OnPointerUp(PointerEventData e) { if (e.pointerId == pointer) pointer = -100; }
-    }
 }

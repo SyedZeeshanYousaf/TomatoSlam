@@ -267,7 +267,7 @@ namespace TomatoSlam.Net
         {
             var t = Find<TomatoThrower>(thrower);
             if (t == null || t.TomatoPrefab == null) return;
-            var tomato = Instantiate(t.TomatoPrefab, origin, UnityEngine.Random.rotation);
+            var tomato = Tomato.Spawn(t.TomatoPrefab, origin, UnityEngine.Random.rotation);
             tomato.Launch(velocity, t.Member, 0f, t.OwnColliders, true);
         }
 

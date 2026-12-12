@@ -31,7 +31,7 @@ namespace TomatoSlam.EditorTools
             if (bg == null || AssetDatabase.GetAssetPath(bg) != ArtPath) Apply();
         }
 
-        [MenuItem("Tomato Slam/Apply Splash Screen", priority = 25)]
+        // (menu hidden) [MenuItem("Tomato Slam/Apply Splash Screen", priority = 25)]
         public static void Apply()
         {
             var art = ImportAsSprite(ArtPath, Vector4.zero, 2048);

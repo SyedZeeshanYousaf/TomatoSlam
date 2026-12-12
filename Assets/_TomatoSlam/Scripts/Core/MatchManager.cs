@@ -36,7 +36,7 @@ namespace TomatoSlam
         [SerializeField] float roundEndDelay = 4f;
 
         [Header("Scenes")]
-        [SerializeField] string menuSceneName = "MainMenu";
+        [SerializeField] string menuSceneName = "GameLobby";
 
         [Header("Names")]
         [SerializeField] string[] blueNames = { "You", "Ana", "Marco", "Sofia", "Pablo", "Lucia", "Mateo", "Irene" };

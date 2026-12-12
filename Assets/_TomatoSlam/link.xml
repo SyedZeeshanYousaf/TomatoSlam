@@ -1,0 +1,11 @@
+<linker>
+  <!-- Phone builds strip unused engine code. GameObject.CreatePrimitive (SplatFX, GroundPaint, TomatoFlood,
+       BlockyDummy) adds these colliders, so keep them, or the game logs
+       "Can't add component because class 'CapsuleCollider' doesn't exist!" when a tomato splats. -->
+  <assembly fullname="UnityEngine.PhysicsModule">
+    <type fullname="UnityEngine.CapsuleCollider" preserve="all"/>
+    <type fullname="UnityEngine.SphereCollider" preserve="all"/>
+    <type fullname="UnityEngine.BoxCollider" preserve="all"/>
+    <type fullname="UnityEngine.MeshCollider" preserve="all"/>
+  </assembly>
+</linker>

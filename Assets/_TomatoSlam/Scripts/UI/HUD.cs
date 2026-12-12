@@ -5,11 +5,15 @@ using UnityEngine.UI;
 namespace TomatoSlam
 {
     /// <summary>
-    /// In-match HUD, built from code: team alive counts, round timer, kill feed, crosshair with
-    /// charge ring, shirt redness meter, tomato count, name tags, banners, pause and match-over screens.
+    /// In-match HUD: team alive counts, round timer, kill feed, crosshair with charge ring, shirt redness meter,
+    /// tomato count, name tags, banners, pause and match-over screens (+ Leaderboard and MobileControls).
+    /// The UI lives in the Arena scene under "HUD Canvas" as normal objects you can move and restyle:
+    /// right-click this component > "Build HUD (Edit Mode)" to (re)create it, then save the scene.
+    /// Name tags are copies of the saved "TagTemplate" (one per player, made when players join).
     /// </summary>
     public class HUD : MonoBehaviour
     {
+        const string CanvasName = "HUD Canvas";
         const float RednessBarWidth = 340f;
         const int FeedRows = 4;
         const float FeedLifetime = 6f;
@@ -32,35 +36,39 @@ namespace TomatoSlam
 
         MatchManager match;
         OverShoulderCamera cam;
-        RectTransform canvasRect;
-        RectTransform tagRoot;
 
-        Text timerText, roundText, blueCountText, yellowCountText;
-        readonly List<Image> bluePips = new List<Image>();
-        readonly List<Image> yellowPips = new List<Image>();
+        // ---- the UI in the scene (filled by "Build HUD (Edit Mode)")
+        [Header("HUD objects in the scene (filled by 'Build HUD')")]
+        [SerializeField] RectTransform canvasRect;
+        [SerializeField] RectTransform tagRoot, tagTemplate;
 
-        Text bannerText, promptText, ammoText, rednessText;
-        Text missYouText, missAllText, floodText, roomText;
-        RectTransform rednessFill;
+        [SerializeField] Text timerText, roundText, blueCountText, yellowCountText;
+        [SerializeField] List<Image> bluePips = new List<Image>();
+        [SerializeField] List<Image> yellowPips = new List<Image>();
 
-        RectTransform crosshair;
-        readonly List<Image> crossParts = new List<Image>();
-        Image chargeRing;
+        [SerializeField] Text bannerText, promptText, ammoText, rednessText;
+        [SerializeField] Text missYouText, missAllText, floodText, roomText;
+        [SerializeField] RectTransform rednessFill;
+
+        [SerializeField] RectTransform crosshair;
+        [SerializeField] List<Image> crossParts = new List<Image>();
+        [SerializeField] Image chargeRing;
         float hitMarkerUntil;
 
-        Image damageFlash;
+        [SerializeField] Image damageFlash;
         float damageAlpha;
 
         readonly List<FeedEntry> feed = new List<FeedEntry>();
-        readonly List<Image> feedBackgrounds = new List<Image>();
-        readonly List<Image> feedDots = new List<Image>();
-        readonly List<Text> feedTexts = new List<Text>();
+        [SerializeField] List<Image> feedBackgrounds = new List<Image>();
+        [SerializeField] List<Image> feedDots = new List<Image>();
+        [SerializeField] List<Text> feedTexts = new List<Text>();
 
-        GameObject pausePanel, matchOverPanel;
-        Leaderboard leaderboard;
-        MobileControls mobile;
+        [SerializeField] GameObject pausePanel, matchOverPanel;
+        [SerializeField] Button resumeButton, pauseMenuButton, rematchButton, matchOverMenuButton;
+        [SerializeField] Leaderboard leaderboard;
+        [SerializeField] MobileControls mobile;
         bool touchPauseOpen;
-        Text matchOverTitle, matchOverScore;
+        [SerializeField] Text matchOverTitle, matchOverScore;
 
         readonly Dictionary<TeamMember, NameTag> tags = new Dictionary<TeamMember, NameTag>();
         readonly List<TeamMember> scratch = new List<TeamMember>();
@@ -72,10 +80,91 @@ namespace TomatoSlam
         void Start()
         {
             cam = FindFirstObjectByType<OverShoulderCamera>();
-            BuildUI();
+
+            // Use the HUD saved in the scene; only build it here if the scene has none yet.
+            if (canvasRect == null)
+            {
+                Debug.LogWarning("[HUD] 'HUD Canvas' is not saved in the scene, building it at runtime. Right-click the HUD component > Build HUD (Edit Mode) to save it.");
+                BuildUI();
+            }
+            else UIFactory.EnsureEventSystem();
+
+            EnsurePips(Team.Blue, bluePips);
+            EnsurePips(Team.Yellow, yellowPips);
+            WireButtons();
+            if (mobile != null) mobile.OnPause = () => touchPauseOpen = true;
+
             RednessHealth.AnyHit += OnAnyHit;
             TrySubscribe();
         }
+
+        /// <summary>Button actions are hooked up here (not saved in the scene), so they work for the saved HUD too.</summary>
+        void WireButtons()
+        {
+            if (resumeButton != null) resumeButton.onClick.AddListener(() =>
+            {
+                if (TouchInput.Active) touchPauseOpen = false;
+                else PlayerController.SetCursorLocked(true);
+            });
+            if (pauseMenuButton != null) pauseMenuButton.onClick.AddListener(() => { if (match != null) match.QuitToMenu(); });
+            if (rematchButton != null) rematchButton.onClick.AddListener(() => { if (match != null) match.Rematch(); });
+            if (matchOverMenuButton != null) matchOverMenuButton.onClick.AddListener(() => { if (match != null) match.QuitToMenu(); });
+        }
+
+        /// <summary>The scene saves 4 pips per team; if a match has more players per team, copy the last pip.</summary>
+        void EnsurePips(Team team, List<Image> pips)
+        {
+            var m = MatchManager.Instance;
+            if (m == null || pips.Count == 0) return;
+            while (pips.Count < m.PlayersPerTeam)
+            {
+                var last = pips[pips.Count - 1];
+                var copy = Instantiate(last, last.transform.parent);
+                copy.name = "Pip" + pips.Count;
+                copy.rectTransform.anchoredPosition = last.rectTransform.anchoredPosition + new Vector2(40f, 0f);
+                pips.Add(copy);
+            }
+        }
+
+#if UNITY_EDITOR
+        /// <summary>Builds the HUD as real objects under "HUD Canvas" so you can see and edit it without Play mode.</summary>
+        [ContextMenu("Build HUD (Edit Mode)")]
+        public void BuildInEditor() => BuildInEditor(true);
+
+        public void BuildInEditor(bool ask)
+        {
+            if (Application.isPlaying) { Debug.LogWarning("[HUD] Stop Play mode first."); return; }
+            var old = transform.Find(CanvasName);
+            if (old != null)
+            {
+                if (ask && !UnityEditor.EditorUtility.DisplayDialog("Build HUD", "This replaces 'HUD Canvas' (and your edits in it). Continue?", "Build", "Cancel")) return;
+                UnityEditor.Undo.DestroyObjectImmediate(old.gameObject);
+            }
+            UnityEditor.Undo.RecordObject(this, "Build HUD");
+            bluePips.Clear(); yellowPips.Clear(); crossParts.Clear();
+            feedBackgrounds.Clear(); feedDots.Clear(); feedTexts.Clear();
+            BuildUI();
+            UnityEditor.Undo.RegisterCreatedObjectUndo(canvasRect.gameObject, "Build HUD");
+
+            // The Arena needs its own EventSystem for the HUD buttons (another open scene's one doesn't count).
+            bool sceneHasEventSystem = false;
+            foreach (var r in gameObject.scene.GetRootGameObjects())
+                if (r.GetComponentInChildren<UnityEngine.EventSystems.EventSystem>(true) != null) sceneHasEventSystem = true;
+            if (!sceneHasEventSystem)
+            {
+                var es = new GameObject("EventSystem", typeof(UnityEngine.EventSystems.EventSystem),
+                    typeof(UnityEngine.InputSystem.UI.InputSystemUIInputModule));
+                UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(es, gameObject.scene);
+                UnityEditor.Undo.RegisterCreatedObjectUndo(es, "Build HUD");
+            }
+
+            UnityEditor.EditorUtility.SetDirty(this);
+            if (leaderboard != null) UnityEditor.EditorUtility.SetDirty(leaderboard);
+            if (mobile != null) UnityEditor.EditorUtility.SetDirty(mobile);
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(gameObject.scene);
+            Debug.Log("[HUD] HUD built under 'HUD Canvas'. Move/restyle it freely (keep the names). Save the scene with Ctrl+S.");
+        }
+#endif
 
         void OnDestroy()
         {
@@ -96,12 +185,13 @@ namespace TomatoSlam
 
         void BuildUI()
         {
-            var canvas = UIFactory.CreateCanvas("HUD Canvas", 10);
+            var canvas = UIFactory.CreateCanvas(CanvasName, 10);
             canvas.transform.SetParent(transform, false);
             canvasRect = (RectTransform)canvas.transform;
             Transform root = canvas.transform;
 
             tagRoot = UIFactory.Stretch("NameTags", root);
+            tagTemplate = BuildTagTemplate(tagRoot);
 
             var flashRect = UIFactory.Stretch("DamageFlash", root);
             damageFlash = flashRect.gameObject.AddComponent<Image>();
@@ -153,12 +243,15 @@ namespace TomatoSlam
             BuildPausePanel(root);
             BuildMatchOverPanel(root);
 
-            leaderboard = gameObject.AddComponent<Leaderboard>();
+            leaderboard = GetComponent<Leaderboard>();
+            if (leaderboard == null) leaderboard = gameObject.AddComponent<Leaderboard>();
             leaderboard.Build(root);
 
-            // On-screen joystick + throw button (phones, tablets, touch screens, or forced on in the menu)
-            mobile = gameObject.AddComponent<MobileControls>();
-            mobile.Build(root, () => touchPauseOpen = true);
+            // On-screen joystick + throw button (phones, tablets, touch screens, or forced on in the menu).
+            // Always saved in the scene; MobileControls shows it only when touch controls are on.
+            mobile = GetComponent<MobileControls>();
+            if (mobile == null) mobile = gameObject.AddComponent<MobileControls>();
+            mobile.Build(root);
         }
 
         void BuildTeamPanel(Transform root, Team team, Vector2 anchor, Vector2 position, int pipCount,
@@ -253,8 +346,8 @@ namespace TomatoSlam
                 new Vector2(-32f, 32f), new Vector2(300f, 110f));
             UIFactory.CreateImage("TomatoIcon", panel.transform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
                 new Vector2(24f, 0f), new Vector2(58f, 58f), UIFactory.TomatoRed, RuntimeSprites.Circle);
-            ammoText = UIFactory.CreateText("Ammo", panel.transform, "x10", 54, Color.white, TextAnchor.MiddleLeft,
-                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(96f, 4f), new Vector2(120f, 60f));
+            ammoText = UIFactory.CreateText("Ammo", panel.transform, "100/100", 44, Color.white, TextAnchor.MiddleLeft,
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(96f, 4f), new Vector2(196f, 60f)); // fits "100/100"
             UIFactory.CreateText("Label", panel.transform, "TOMATOES", 20, UIFactory.Cream, TextAnchor.UpperRight,
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-20f, -14f), new Vector2(140f, 26f));
         }
@@ -268,14 +361,11 @@ namespace TomatoSlam
 
             UIFactory.CreateText("Title", overlay, "PAUSED", 96, Color.white, TextAnchor.MiddleCenter,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 170f), new Vector2(800f, 120f), true);
-            UIFactory.CreateButton("Resume", overlay, "RESUME", new Vector2(0.5f, 0.5f), new Vector2(0f, 20f),
-                new Vector2(420f, 90f), UIFactory.TomatoRed, () =>
-                {
-                    if (TouchInput.Active) touchPauseOpen = false;
-                    else PlayerController.SetCursorLocked(true);
-                });
-            UIFactory.CreateButton("Menu", overlay, "MAIN MENU", new Vector2(0.5f, 0.5f), new Vector2(0f, -90f),
-                new Vector2(420f, 80f), UIFactory.DarkButton, () => { if (match != null) match.QuitToMenu(); });
+            // (button actions are added in WireButtons)
+            resumeButton = UIFactory.CreateButton("Resume", overlay, "RESUME", new Vector2(0.5f, 0.5f), new Vector2(0f, 20f),
+                new Vector2(420f, 90f), UIFactory.TomatoRed, null);
+            pauseMenuButton = UIFactory.CreateButton("Menu", overlay, "MAIN MENU", new Vector2(0.5f, 0.5f), new Vector2(0f, -90f),
+                new Vector2(420f, 80f), UIFactory.DarkButton, null);
             pausePanel.SetActive(false);
         }
 
@@ -291,10 +381,10 @@ namespace TomatoSlam
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 455f), new Vector2(1400f, 130f));
             matchOverScore = UIFactory.CreateText("Score", overlay, "", 32, UIFactory.Cream, TextAnchor.MiddleCenter,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 385f), new Vector2(1400f, 50f));
-            UIFactory.CreateButton("Rematch", overlay, "REMATCH", new Vector2(0.5f, 0.5f), new Vector2(-230f, -475f),
-                new Vector2(400f, 84f), UIFactory.TomatoRed, () => { if (match != null) match.Rematch(); });
-            UIFactory.CreateButton("Menu", overlay, "MAIN MENU", new Vector2(0.5f, 0.5f), new Vector2(230f, -475f),
-                new Vector2(400f, 84f), UIFactory.DarkButton, () => { if (match != null) match.QuitToMenu(); });
+            rematchButton = UIFactory.CreateButton("Rematch", overlay, "REMATCH", new Vector2(0.5f, 0.5f), new Vector2(-230f, -475f),
+                new Vector2(400f, 84f), UIFactory.TomatoRed, null);
+            matchOverMenuButton = UIFactory.CreateButton("Menu", overlay, "MAIN MENU", new Vector2(0.5f, 0.5f), new Vector2(230f, -475f),
+                new Vector2(400f, 84f), UIFactory.DarkButton, null);
             matchOverPanel.SetActive(false);
         }
 
@@ -396,8 +486,11 @@ namespace TomatoSlam
             var thrower = local.Thrower;
             var health = local.Health;
 
-            ammoText.text = $"x{thrower.Ammo}";
-            ammoText.color = thrower.Ammo == 0 ? UIFactory.TomatoRed : Color.white;
+            // Remaining tomatoes out of the full 100: white, yellow when low, red when empty.
+            ammoText.text = $"{thrower.Ammo}/{thrower.MaxAmmo}";
+            ammoText.color = thrower.Ammo == 0 ? UIFactory.TomatoRed
+                           : thrower.Ammo <= 25 ? new Color(1f, 0.85f, 0.2f)
+                           : Color.white;
 
             rednessText.text = $"{Mathf.RoundToInt(health.Redness * 100f)}% RED";
             rednessFill.sizeDelta = new Vector2(RednessBarWidth * health.Redness, rednessFill.sizeDelta.y);
@@ -422,13 +515,20 @@ namespace TomatoSlam
                         ? $"Your shirt is fully red. You're out!  Watching {spectated.DisplayName}"
                         : "Your shirt is fully red. You're out!";
                 }
+                else if (Time.time - thrower.LastRestockTime < 1.2f && thrower.LastRestockGiven > 0)
+                {
+                    prompt = $"+{thrower.LastRestockGiven} tomatoes!";
+                }
                 else if (thrower.NearCrate && thrower.Ammo < thrower.MaxAmmo)
                 {
-                    prompt = "Refilling tomatoes...";
+                    float left = Mathf.Max(0f, (1f - thrower.RestockProgress) * thrower.RestockTime);
+                    prompt = thrower.RestockProgress > 0f
+                        ? $"Restocking tomatoes... {left:0.0}s"
+                        : "Restocking tomatoes...";
                 }
                 else if (thrower.Ammo == 0)
                 {
-                    prompt = "Out of tomatoes! Run to a crate";
+                    prompt = "Out of tomatoes! Run to a tomato cart";
                 }
             }
             promptText.text = prompt;
@@ -482,11 +582,12 @@ namespace TomatoSlam
             }
         }
 
-        NameTag CreateTag(TeamMember f)
+        /// <summary>The saved name tag look ("TagTemplate", switched off). Each player gets a copy of it.</summary>
+        static RectTransform BuildTagTemplate(Transform parent)
         {
-            var root = UIFactory.CreateRect($"Tag_{f.DisplayName}", tagRoot, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0f),
+            var root = UIFactory.CreateRect("TagTemplate", parent, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0f),
                 Vector2.zero, new Vector2(180f, 50f));
-            var label = UIFactory.CreateText("Name", root, f.DisplayName, 24, TeamInfo.GetLabelColor(f.Team),
+            var label = UIFactory.CreateText("Name", root, "Player", 24, Color.white,
                 TextAnchor.LowerCenter, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(180f, 30f));
             var shadow = label.gameObject.AddComponent<Shadow>();
             shadow.effectColor = new Color(0f, 0f, 0f, 0.8f);
@@ -494,10 +595,21 @@ namespace TomatoSlam
 
             var bar = UIFactory.CreateImage("Bar", root, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), Vector2.zero,
                 new Vector2(100f, 8f), new Color(0.97f, 0.96f, 0.93f, 0.9f));
-            var fill = UIFactory.CreateImage("Fill", bar.transform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
+            UIFactory.CreateImage("Fill", bar.transform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
                 Vector2.zero, new Vector2(0f, 8f), UIFactory.TomatoRed);
+            root.gameObject.SetActive(false);
+            return root;
+        }
 
-            return new NameTag { Root = root, Label = label, Fill = fill.rectTransform };
+        NameTag CreateTag(TeamMember f)
+        {
+            var root = Instantiate(tagTemplate, tagRoot);
+            root.name = $"Tag_{f.DisplayName}";
+            var label = root.Find("Name").GetComponent<Text>();
+            label.text = f.DisplayName;
+            label.color = TeamInfo.GetLabelColor(f.Team);
+            var fill = (RectTransform)root.Find("Bar/Fill");
+            return new NameTag { Root = root, Label = label, Fill = fill };
         }
 
         void UpdatePanels(TeamMember local)
