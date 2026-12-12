@@ -116,7 +116,7 @@ namespace TomatoSlam
             canvas.transform.SetParent(transform, false);
             // wallet badge (top-left)
             var badge = UIFactory.CreateImage("Wallet", canvas.transform, new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(24f, -84f), new Vector2(230f, 52f), new Color(0.15f, 0.06f, 0.03f, 0.8f), RuntimeSprites.Rounded);
+                new Vector2(24f, -150f), new Vector2(230f, 52f), new Color(0.15f, 0.06f, 0.03f, 0.8f), RuntimeSprites.Rounded);
             badge.raycastTarget = false;
             walletText = UIFactory.CreateText("WalletText", badge.transform, "", 30, UIFactory.Saffron, TextAnchor.MiddleCenter,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(220f, 48f));

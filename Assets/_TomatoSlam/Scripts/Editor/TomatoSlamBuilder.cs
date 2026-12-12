@@ -46,7 +46,7 @@ namespace TomatoSlam.EditorTools
 
         // ------------------------------------------------------------------ menu
 
-        [MenuItem("Tomato Slam/Build Everything", priority = 0)]
+        // (menu hidden) [MenuItem("Tomato Slam/Build Everything", priority = 0)]
         public static void BuildAll()
         {
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
@@ -107,10 +107,10 @@ namespace TomatoSlam.EditorTools
             Debug.Log("[Tomato Slam] Build complete. Press Play in the MainMenu scene, or open Arena to jump straight into a match.");
         }
 
-        [MenuItem("Tomato Slam/Open Main Menu Scene", priority = 20)]
+        // (menu hidden) [MenuItem("Tomato Slam/Open Main Menu Scene", priority = 20)]
         static void OpenMenu() => OpenScene(MenuScenePath);
 
-        [MenuItem("Tomato Slam/Open Arena Scene", priority = 21)]
+        // (menu hidden) [MenuItem("Tomato Slam/Open Arena Scene", priority = 21)]
         static void OpenArena() => OpenScene(ArenaScenePath);
 
         static void OpenScene(string path)

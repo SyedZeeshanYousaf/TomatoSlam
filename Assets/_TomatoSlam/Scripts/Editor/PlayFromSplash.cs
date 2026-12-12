@@ -39,10 +39,10 @@ namespace TomatoSlam.EditorTools
             }
         }
 
-        [MenuItem(MenuPath, priority = 40)]
+        // (menu hidden) [MenuItem(MenuPath, priority = 40)]
         static void Toggle() => Enabled = !Enabled;
 
-        [MenuItem(MenuPath, true)]
+        // (menu hidden) [MenuItem(MenuPath, true)]
         static bool ToggleValidate()
         {
             Menu.SetChecked(MenuPath, Enabled);

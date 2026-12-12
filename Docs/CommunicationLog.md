@@ -12,3 +12,7 @@
 - **Done:** new `Scripts/Core/CashSystem.cs` (self-creating, no scene setup). At match over it ranks players by leaderboard score, pays the local player's share into a wallet saved in PlayerPrefs (`TomatoSlam.Cash`), and shows a "PRIZE MONEY" panel on the right of the results screen. A "CASH $x" badge sits at the top-left in the menu and in matches.
 - **Assumptions:** the best-scoring player on the winning team is the "1st" ($100). The losing team's $10 bonus counts in the team total only, and each losing player's wallet gets $2. Amounts are constants at the top of `CashSystem.cs`.
 - **Not tested in Unity yet. Not committed.**
+
+- **Cash badge fix:** moved the CASH badge below the team panels (it covered Team Blue). Pushed with the latest code.
+
+- **Removed the "Tomato Slam" Unity menu** by commenting out every MenuItem attribute in the Editor scripts (the code stays; only the menu is gone). Local only, not pushed.

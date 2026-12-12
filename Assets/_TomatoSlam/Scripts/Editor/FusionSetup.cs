@@ -33,7 +33,7 @@ namespace TomatoSlam.EditorTools
             return false;
         }
 
-        [MenuItem("Tomato Slam/Check Photon Fusion Setup", priority = 30)]
+        // (menu hidden) [MenuItem("Tomato Slam/Check Photon Fusion Setup", priority = 30)]
         static void Check()
         {
             bool fusion = FusionPresent();

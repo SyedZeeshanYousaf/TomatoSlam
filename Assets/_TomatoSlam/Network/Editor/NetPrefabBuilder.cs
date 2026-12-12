@@ -16,7 +16,7 @@ namespace TomatoSlam.Net
         const string NetworkDir = "Assets/_TomatoSlam/Network";
         const string ResourcesDir = NetworkDir + "/Resources";
 
-        [MenuItem("Tomato Slam/Build Network Prefabs", priority = 20)]
+        // (menu hidden) [MenuItem("Tomato Slam/Build Network Prefabs", priority = 20)]
         public static void Build()
         {
             if (!AssetDatabase.IsValidFolder(NetworkDir)) AssetDatabase.CreateFolder("Assets/_TomatoSlam", "Network");
