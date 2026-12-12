@@ -1,8 +1,13 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace TomatoSlam
 {
-    /// <summary>The projectile. Splats on the first thing it touches.</summary>
+    /// <summary>
+    /// The projectile. Splats on the first thing it touches.
+    /// Tomatoes are pooled: use Tomato.Spawn(prefab, ...) instead of Instantiate. A finished tomato is switched
+    /// off and reused by the next throw, so throwing 100 tomatoes creates (almost) no garbage.
+    /// </summary>
     [RequireComponent(typeof(Rigidbody), typeof(Collider))]
     public class Tomato : MonoBehaviour
     {
@@ -26,6 +31,79 @@ namespace TomatoSlam
         bool launched;
         bool cosmetic;
 
+        // ---- pooling ----
+        const int MaxPooled = 120;       // spare tomatoes kept; extras are destroyed
+        const int DefaultPrewarm = 40;   // created (switched off) before the first throw
+
+        static readonly Dictionary<Tomato, Stack<Tomato>> pools = new Dictionary<Tomato, Stack<Tomato>>();
+        static readonly HashSet<Tomato> prewarmed = new HashSet<Tomato>();
+        static Transform poolRoot;
+
+        Tomato sourcePrefab;             // which prefab this copy came from (null = not pooled)
+        float expireAt;
+        readonly List<Collider> ignored = new List<Collider>();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics()
+        {
+            pools.Clear();
+            prewarmed.Clear();
+            poolRoot = null;
+        }
+
+        static Stack<Tomato> PoolFor(Tomato prefab)
+        {
+            if (!pools.TryGetValue(prefab, out var stack))
+            {
+                stack = new Stack<Tomato>();
+                pools[prefab] = stack;
+            }
+            return stack;
+        }
+
+        static Transform Root()
+        {
+            if (poolRoot == null) poolRoot = new GameObject("Tomato Pool").transform;
+            return poolRoot;
+        }
+
+        /// <summary>Creates switched-off tomatoes ahead of time so the first throws don't hitch. Safe to call many times.</summary>
+        public static void Prewarm(Tomato prefab, int count = DefaultPrewarm)
+        {
+            if (prefab == null || prewarmed.Contains(prefab)) return;
+            prewarmed.Add(prefab);
+
+            var stack = PoolFor(prefab);
+            for (int i = stack.Count; i < count; i++)
+            {
+                var t = Instantiate(prefab, Root());
+                t.sourcePrefab = prefab;
+                t.gameObject.SetActive(false);
+                stack.Push(t);
+            }
+        }
+
+        /// <summary>Gets a tomato from the pool (or makes one if the pool is empty). Replaces Instantiate.</summary>
+        public static Tomato Spawn(Tomato prefab, Vector3 position, Quaternion rotation)
+        {
+            if (prefab == null) return null;
+
+            var stack = PoolFor(prefab);
+            Tomato t = null;
+            while (stack.Count > 0 && t == null) t = stack.Pop();   // skips copies lost in a scene change
+
+            if (t == null)
+            {
+                t = Instantiate(prefab, position, rotation, Root());
+                t.sourcePrefab = prefab;
+                return t;
+            }
+
+            t.transform.SetPositionAndRotation(position, rotation);
+            t.gameObject.SetActive(true);
+            return t;
+        }
+
         /// <summary>Editor/builder hook.</summary>
         public void Configure(Material splat) => splatMaterial = splat;
 
@@ -44,21 +122,61 @@ namespace TomatoSlam
             cosmetic = isCosmetic;
             thrower = owner;
             rednessAmount = redness;
+            consumed = false;
 
+            ignored.Clear();
             if (ignore != null)
             {
                 foreach (var c in ignore)
                 {
                     if (c != null && c.enabled && c.gameObject.activeInHierarchy)
+                    {
                         Physics.IgnoreCollision(ownCollider, c, true);
+                        ignored.Add(c);
+                    }
                 }
             }
 
+            body.position = transform.position;
+            body.rotation = transform.rotation;
             body.linearVelocity = velocity;
             body.angularVelocity = Random.insideUnitSphere * 10f;
-            Destroy(gameObject, lifetime);
+            expireAt = Time.time + lifetime;
             launched = true;
             if (!cosmetic) MatchStats.RegisterThrow(owner);
+        }
+
+        void Update()
+        {
+            // Flew off the map / timed out without touching anything: a miss, then back to the pool.
+            if (!launched || consumed || Time.time < expireAt) return;
+            if (!cosmetic) MatchStats.RegisterResult(thrower, false, false);
+            launched = false;
+            Recycle();
+        }
+
+        /// <summary>Switches this tomato off and puts it back in its pool (or destroys it if it isn't pooled / the pool is full).</summary>
+        void Recycle()
+        {
+            // Undo the "ignore my own thrower" pairs so the next throw (maybe by someone else) can hit that person.
+            foreach (var c in ignored)
+                if (c != null) Physics.IgnoreCollision(ownCollider, c, false);
+            ignored.Clear();
+
+            launched = false;
+            thrower = null;
+
+            var stack = sourcePrefab != null ? PoolFor(sourcePrefab) : null;
+            if (stack == null || stack.Count >= MaxPooled)
+            {
+                Destroy(gameObject);
+                return;
+            }
+
+            body.linearVelocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
+            gameObject.SetActive(false);
+            stack.Push(this);
         }
 
         void OnDestroy()
@@ -98,7 +216,7 @@ namespace TomatoSlam
 
             SplatFX.Burst(contact.point, contact.normal, splatMaterial);
             SplashAudio.Play(splashSounds, contact.point, splashVolume, soundMinDistance, soundMaxDistance);
-            Destroy(gameObject);
+            Recycle();
         }
     }
 }

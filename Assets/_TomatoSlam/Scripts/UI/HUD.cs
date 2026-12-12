@@ -253,8 +253,8 @@ namespace TomatoSlam
                 new Vector2(-32f, 32f), new Vector2(300f, 110f));
             UIFactory.CreateImage("TomatoIcon", panel.transform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
                 new Vector2(24f, 0f), new Vector2(58f, 58f), UIFactory.TomatoRed, RuntimeSprites.Circle);
-            ammoText = UIFactory.CreateText("Ammo", panel.transform, "x100", 54, Color.white, TextAnchor.MiddleLeft,
-                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(96f, 4f), new Vector2(190f, 60f)); // wide enough for x100
+            ammoText = UIFactory.CreateText("Ammo", panel.transform, "100/100", 44, Color.white, TextAnchor.MiddleLeft,
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(96f, 4f), new Vector2(196f, 60f)); // fits "100/100"
             UIFactory.CreateText("Label", panel.transform, "TOMATOES", 20, UIFactory.Cream, TextAnchor.UpperRight,
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-20f, -14f), new Vector2(140f, 26f));
         }
@@ -396,8 +396,11 @@ namespace TomatoSlam
             var thrower = local.Thrower;
             var health = local.Health;
 
-            ammoText.text = $"x{thrower.Ammo}";
-            ammoText.color = thrower.Ammo == 0 ? UIFactory.TomatoRed : Color.white;
+            // Remaining tomatoes out of the full 100: white, yellow when low, red when empty.
+            ammoText.text = $"{thrower.Ammo}/{thrower.MaxAmmo}";
+            ammoText.color = thrower.Ammo == 0 ? UIFactory.TomatoRed
+                           : thrower.Ammo <= 25 ? new Color(1f, 0.85f, 0.2f)
+                           : Color.white;
 
             rednessText.text = $"{Mathf.RoundToInt(health.Redness * 100f)}% RED";
             rednessFill.sizeDelta = new Vector2(RednessBarWidth * health.Redness, rednessFill.sizeDelta.y);

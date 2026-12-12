@@ -94,6 +94,7 @@ namespace TomatoSlam
             member = GetComponent<TeamMember>();
             ownColliders = GetComponentsInChildren<Collider>(true);
             Ammo = ammoCapacity;
+            Tomato.Prewarm(tomatoPrefab); // switched-off tomatoes ready for the first throws
         }
 
         /// <summary>Client: mirror the host's values for the HUD and animation.</summary>
@@ -200,7 +201,7 @@ namespace TomatoSlam
             if (Ammo <= 0) return;
             Vector3 origin = ThrowOrigin;
             Vector3 velocity = Ballistics.SolveVelocity(origin, target, SpeedFor(charge), Ballistics.Gravity);
-            Tomato tomato = Instantiate(tomatoPrefab, origin, UnityEngine.Random.rotation);
+            Tomato tomato = Tomato.Spawn(tomatoPrefab, origin, UnityEngine.Random.rotation);
             tomato.Launch(velocity, member, baseRedness + fullChargeBonus * Mathf.Clamp01(charge), ownColliders);
             NetBridge.TomatoLaunched?.Invoke(this, origin, velocity);
             Ammo--;
