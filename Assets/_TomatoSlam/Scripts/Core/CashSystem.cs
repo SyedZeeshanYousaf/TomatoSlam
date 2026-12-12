@@ -28,6 +28,17 @@ namespace TomatoSlam
             private set { PlayerPrefs.SetInt(WalletKey, Mathf.Max(0, value)); PlayerPrefs.Save(); }
         }
 
+        /// <summary>Takes money from the wallet. Returns false (and takes nothing) when there is not enough.</summary>
+        public static bool TrySpend(int amount)
+        {
+            if (amount < 0 || Wallet < amount) return false;
+            Wallet = Wallet - amount;
+            return true;
+        }
+
+        /// <summary>Gives money (prizes, testing).</summary>
+        public static void Add(int amount) => Wallet = Wallet + Mathf.Max(0, amount);
+
         public static string Money(int amount) => "$" + amount.ToString("N0");
 
         public class Line
@@ -101,8 +112,12 @@ namespace TomatoSlam
             new GameObject("Cash System").AddComponent<CashSystem>();
         }
 
+        /// <summary>Menus with their own cash badge (lobby, customization) hide the corner badge.</summary>
+        public static bool WalletBadgeVisible = true;
+
         Canvas canvas;
         Text walletText;
+        GameObject walletBadge;
         GameObject panel;
         Text titleText, myText, myDetail, winText, loseText, totalText;
         bool paid;
@@ -118,6 +133,7 @@ namespace TomatoSlam
             var badge = UIFactory.CreateImage("Wallet", canvas.transform, new Vector2(0f, 1f), new Vector2(0f, 1f),
                 new Vector2(24f, -150f), new Vector2(230f, 52f), new Color(0.15f, 0.06f, 0.03f, 0.8f), RuntimeSprites.Rounded);
             badge.raycastTarget = false;
+            walletBadge = badge.gameObject;
             walletText = UIFactory.CreateText("WalletText", badge.transform, "", 30, UIFactory.Saffron, TextAnchor.MiddleCenter,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(220f, 48f));
             BuildPanel();
@@ -150,6 +166,7 @@ namespace TomatoSlam
         {
             var match = MatchManager.Instance;
 
+            if (walletBadge.activeSelf != WalletBadgeVisible) walletBadge.SetActive(WalletBadgeVisible);
             int w = Wallet;
             if (w != lastShownWallet) { lastShownWallet = w; walletText.text = "CASH  " + Money(w); }
 
@@ -168,6 +185,14 @@ namespace TomatoSlam
                 paid = true;
                 var res = Calculate(match, match.MatchWinner.Value);
                 if (res.Local != null) Wallet = Wallet + res.Local.Amount;
+                if (res.Local != null && res.Local.Member != null)
+                {
+                    // career stats, XP and rank (saved on the device, backed up online by CloudSave)
+                    var me = res.Local.Member;
+                    var st = MatchStats.For(me);
+                    CareerStats.RecordMatch(st.Thrown, st.Hits, st.Misses, st.Outs, match.Wins(me.Team), Leaderboard.ScoreOf(me), res.Local.Winner);
+                    CloudSave.SaveNow();
+                }
                 Fill(res);
                 UISfx.Ding(1.3f);
             }

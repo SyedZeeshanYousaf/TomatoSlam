@@ -32,6 +32,7 @@
 Thumbs.db
 
 # Builds
+/Builds/
 *.apk
 *.aab
 *.unitypackage
@@ -41,3 +42,25 @@ crashlytics-build.properties
 # Keeps Photon's SDK and your Photon App ID (PhotonAppSettings.asset) out of this public repo.
 /[Aa]ssets/Photon/
 /[Aa]ssets/Photon.meta
+
+# Firebase: your project's config file has your API keys, keep it out of this public repo
+/[Aa]ssets/google-services.json
+/[Aa]ssets/google-services.json.meta
+/[Aa]ssets/GoogleService-Info.plist
+/[Aa]ssets/GoogleService-Info.plist.meta
+/[Aa]ssets/StreamingAssets/google-services-desktop.json
+/[Aa]ssets/StreamingAssets/google-services-desktop.json.meta
+
+# Firebase Unity SDK tarballs (~81 MB): download them yourself into FirebaseSDK/ (see Docs)
+/FirebaseSDK/
+/_to_delete/
+
+# Generated from google-services.json (contains API key)
+/Assets/Plugins/Android/FirebaseApp.androidlib/
+/Assets/Plugins/Android/FirebaseApp.androidlib.meta
+# EDM copies of the Firebase SDK maven repos (regenerated from FirebaseSDK/)
+/Assets/GeneratedLocalRepo/
+/Assets/GeneratedLocalRepo.meta
+
+# IL2CPP/CMake temp build artifacts
+/.utmp/

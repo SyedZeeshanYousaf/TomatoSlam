@@ -1859,7 +1859,7 @@ MonoBehaviour:
   roundsToWin: 2
   countdownDuration: 3
   roundEndDelay: 4
-  menuSceneName: MainMenu
+  menuSceneName: GameLobby
   blueNames:
   - You
   - Ana

@@ -53,7 +53,10 @@ namespace TomatoSlam
         float pendingDeadline;
 
         public int Ammo { get; private set; }
-        public int MaxAmmo => ammoCapacity;
+        /// <summary>Tomatoes a match started with (100 + what was bought in Uncle Fumy's shop).</summary>
+        public int MaxAmmo => Mathf.Max(ammoCapacity, matchStartAmmo);
+        int matchStartAmmo;
+        bool stockTaken;
         public bool IsCharging { get; private set; }
         public float Charge { get; private set; }
         public bool NearCrate { get; private set; }
@@ -211,6 +214,19 @@ namespace TomatoSlam
         public void Refill()
         {
             Ammo = ammoCapacity;
+
+            // First round: the local player also gets the tomatoes bought in the shop (and the stock is used up).
+            if (stockTaken) matchStartAmmo = 0;
+            else if (member != null && member.IsHuman && !NetBridge.IsClientOnly)
+            {
+                stockTaken = true;
+                int bonus = ShopSystem.TakeStock();
+                if (bonus > 0)
+                {
+                    Ammo = ammoCapacity + bonus;
+                    matchStartAmmo = Ammo;
+                }
+            }
             restockTimer = 0f;
             hasPending = false;
             CancelCharge();

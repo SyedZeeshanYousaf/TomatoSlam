@@ -51,6 +51,10 @@ namespace TomatoSlam
             controlsLabel = controls.GetComponentInChildren<Text>();
             RefreshControls();
 
+            // Uncle Fumy's tomato shop (separate scene)
+            UIFactory.CreateButton("Shop", root, "TOMATO SHOP", new Vector2(1f, 1f), new Vector2(-230f, -205f),
+                new Vector2(400f, 62f), UIFactory.Terracotta, OpenShop, 26);
+
             var panel = UIFactory.CreatePanel("Panel", root, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
                 new Vector2(90f, 0f), new Vector2(660f, 960f));
             Transform p = panel.transform;
@@ -147,6 +151,8 @@ namespace TomatoSlam
             NetBridge.Status = $"Joining room {code}...";
             NetBridge.Join(code);
         }
+
+        void OpenShop() => UnityEngine.SceneManagement.SceneManager.LoadScene("Shop");
 
         void CycleControls()
         {

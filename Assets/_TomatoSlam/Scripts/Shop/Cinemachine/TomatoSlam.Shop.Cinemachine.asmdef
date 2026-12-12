@@ -1,0 +1,26 @@
+{
+    "name": "TomatoSlam.Shop.Cinemachine",
+    "rootNamespace": "TomatoSlam",
+    "references": [
+        "TomatoSlam",
+        "Unity.Cinemachine",
+        "Unity.Timeline"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "TOMATOSLAM_CINEMACHINE"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.unity.cinemachine",
+            "expression": "3.0.0",
+            "define": "TOMATOSLAM_CINEMACHINE"
+        }
+    ],
+    "noEngineReferences": false
+}

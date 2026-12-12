@@ -1,0 +1,30 @@
+{
+    "name": "TomatoSlam.Firebase",
+    "rootNamespace": "TomatoSlam",
+    "references": [
+        "TomatoSlam"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "Firebase.App.dll",
+        "Firebase.Auth.dll",
+        "Firebase.Firestore.dll",
+        "Firebase.TaskExtension.dll",
+        "Firebase.Platform.dll"
+    ],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "TOMATOSLAM_FIREBASE"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.google.firebase.firestore",
+            "expression": "1.0.0",
+            "define": "TOMATOSLAM_FIREBASE"
+        }
+    ],
+    "noEngineReferences": false
+}

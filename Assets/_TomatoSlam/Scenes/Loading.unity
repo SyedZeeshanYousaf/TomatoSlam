@@ -240,7 +240,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3b9727502dd1a0a429f5d50752a63f9b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: TomatoSlam::TomatoSlam.SplashScreen
-  nextScene: MainMenu
+  nextScene: GameLobby
   minimumDuration: 10
 --- !u!4 &1901799596
 Transform:

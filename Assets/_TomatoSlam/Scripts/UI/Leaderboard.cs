@@ -44,6 +44,7 @@ namespace TomatoSlam
         readonly List<Row> rows = new List<Row>();
         readonly List<Row> sorted = new List<Row>();
         float alpha, targetAlpha, pop = 1f;
+        CanvasGroup homeGroup;
         bool wasVisible;
         bool anyCounting;
         float countTickTimer;
@@ -94,6 +95,21 @@ namespace TomatoSlam
 
             rowsRoot = UIFactory.CreateRect("Rows", root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
                 new Vector2(0f, -160f), new Vector2(Width - 40f, 8 * (RowHeight + RowGap)));
+
+            // HOME button beside the title ribbon (back to the lobby). Clickable whenever the board is shown and the
+            // pointer is free (between rounds, match end, touch); it fades with the board.
+            var home = MenuKit.Pill("HomeButton", root, new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(14f, 6f),
+                new Vector2(200f, 74f), MenuArt.IconHome, "HOME", 30);
+            homeGroup = home.gameObject.AddComponent<CanvasGroup>();
+            homeGroup.ignoreParentGroups = true;
+            homeGroup.alpha = 0f;
+            homeGroup.blocksRaycasts = false;
+            home.onClick.AddListener(() =>
+            {
+                UISfx.Pop();
+                if (MatchManager.Instance != null) MatchManager.Instance.QuitToMenu();
+                else UnityEngine.SceneManagement.SceneManager.LoadScene("GameLobby");
+            });
         }
 
         static void Header(Transform parent, string text, float x, float y, TextAnchor align)
@@ -171,6 +187,11 @@ namespace TomatoSlam
             float dt = Time.unscaledDeltaTime;
             alpha = Mathf.MoveTowards(alpha, targetAlpha, dt * 6f);
             group.alpha = alpha;
+            if (homeGroup != null)
+            {
+                homeGroup.alpha = alpha;
+                homeGroup.blocksRaycasts = homeGroup.interactable = alpha > 0.5f;
+            }
 
             bool visible = alpha > 0.01f;
             if (visible && !wasVisible)

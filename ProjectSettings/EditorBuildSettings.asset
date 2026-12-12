@@ -9,11 +9,17 @@ EditorBuildSettings:
     path: Assets/_TomatoSlam/Scenes/Loading.unity
     guid: c39dc69eaa254e95867b17937fa9cc36
   - enabled: 1
-    path: Assets/_TomatoSlam/Scenes/MainMenu.unity
-    guid: f23ad8c812353c44a8c220bad7f8240b
+    path: Assets/_TomatoSlam/Scenes/GameLobby.unity
+    guid: 2fcf189488434c34c922175e6735e31c
+  - enabled: 1
+    path: Assets/_TomatoSlam/Scenes/CharacterCustomization.unity
+    guid: 6a2e978be65c76e4e9ebc1afeb612d12
   - enabled: 1
     path: Assets/_TomatoSlam/Scenes/Arena.unity
     guid: 233b5a405b8fbcb438e6ca5c4bd05cdb
+  - enabled: 1
+    path: Assets/_TomatoSlam/Scenes/Shop.unity
+    guid: 8138076fa150492dba0504b64fcc2a0c
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   m_UseUCBPForAssetBundles: 0

@@ -5,7 +5,7 @@ using UnityEngine.UI;
 namespace TomatoSlam
 {
     /// <summary>
-    /// Splash + loading screen. Shows the Tomato Slam artwork full-screen and turns its loading bar into a real one:
+    /// Splash + loading screen (opens the GameLobby). Shows the Tomato Slam artwork full-screen and turns its loading bar into a real one:
     /// the red fill grows with the actual loading progress of the main menu, the tomato rolls along the end of the
     /// fill with its sparks pulsing, "LOADING 45%" counts up and gameplay tips rotate underneath.
     /// Art lives in Assets/_TomatoSlam/Resources/Splash (background, bar frame, fill, tomato, sparks).
@@ -44,7 +44,7 @@ namespace TomatoSlam
         /// <summary>Runs once the bar has reached 100% (e.g. builds the main menu), just before the overlay fades.</summary>
         System.Action onComplete;
 
-        [SerializeField] string nextScene = "MainMenu";
+        [SerializeField] string nextScene = "GameLobby";
         [Tooltip("The bar never fills faster than this (seconds), so the splash is always seen.")]
         [SerializeField] float minimumDuration = 3f;
 
@@ -58,15 +58,19 @@ namespace TomatoSlam
 
         static readonly string[] Tips =
         {
-            "TIP: Hold to charge a stronger throw, release to slam!",
-            "TIP: A shirt that's 100% red is out of the round.",
-            "TIP: Stand next to a crate to refill your tomatoes.",
-            "TIP: Missed tomatoes paint the street red... then the flood comes!",
-            "TIP: Wading through tomato juice slows everyone down.",
-            "TIP: Hold TAB (or the crown) to see the leaderboard."
+            "Hold to charge a stronger throw, release to slam!",
+            "A shirt that's 100% red is out of the round.",
+            "Stand next to a crate to refill your tomatoes.",
+            "Missed tomatoes paint the street red... then the flood comes!",
+            "Wading through tomato juice slows everyone down.",
+            "Hold TAB (or the crown) to see the leaderboard.",
+            "Change your colours in CUSTOMIZE, from the lobby.",
+            "Out of tomatoes? Uncle Fumy's TOMATO SHOP has fresh ones.",
+            "Win matches to earn XP and climb from Bronze to Tomato Legend.",
+            "Make an account (or use Google) to keep your progress on any phone."
         };
 
-        RectTransform canvasRect, art, fill, tomato, sparks, bar;
+        RectTransform canvasRect, art, fill, tomato, sparks, bar, tipBoard;
         Image blackout, sparksImg;
         Text loadingText, tipText;
         CanvasGroup barGroup;
@@ -160,8 +164,18 @@ namespace TomatoSlam
 
             loadingText = UIFactory.CreateHeading("Loading", art, "LOADING 0%", 46, UIFactory.Cream, TextAnchor.MiddleCenter,
                 new Vector2(0f, 1f), new Vector2(0.5f, 0.5f), new Vector2(ArtW * 0.5f - 40f, -818f), new Vector2(900f, 64f));
-            tipText = UIFactory.CreateText("Tip", art, Tips[0], 26, new Color(0.3f, 0.1f, 0.04f), TextAnchor.MiddleCenter,
-                new Vector2(0f, 1f), new Vector2(0.5f, 0.5f), new Vector2(ArtW * 0.5f - 40f, -862f), new Vector2(1300f, 40f));
+            // tip board: dark wooden pill with a tomato and a "TIP" plank, the tip text fades between tips
+            tipBoard = UIFactory.CreateImage("TipBoard", art, new Vector2(0f, 1f), new Vector2(0.5f, 0.5f),
+                new Vector2(ArtW * 0.5f - 40f, -884f), new Vector2(1240f, 76f), Color.white, MenuArt.Get(MenuArt.Pill)).rectTransform;
+            UIFactory.CreateImage("TipTomato", tipBoard, new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(44f, 4f),
+                new Vector2(78f, 78f), Color.white, MenuArt.Get(MenuArt.IconTomato));
+            var tipTag = UIFactory.CreateImage("TipTag", tipBoard, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(86f, 2f),
+                new Vector2(108f, 50f), MenuKit.Gold, MenuArt.Get(MenuArt.Plank));
+            MenuKit.NoDropShadow(UIFactory.CreateHeading("TipTagLabel", tipTag.transform, "TIP", 30, MenuKit.Brown, TextAnchor.MiddleCenter,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 1f), new Vector2(108f, 50f)));
+            tipText = UIFactory.CreateHeading("Tip", tipBoard, Tips[0], 28, MenuKit.Cream, TextAnchor.MiddleCenter,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(60f, 2f), new Vector2(1000f, 60f));
+            MenuKit.NoDropShadow(tipText);
             tipIndex = Random.Range(0, Tips.Length);
             tipText.text = Tips[tipIndex];
 
@@ -230,12 +244,15 @@ namespace TomatoSlam
             {
                 loadingText.text = $"LOADING {Mathf.FloorToInt(shown * 100f)}%";
                 tipTimer += dt;
-                if (tipTimer > 2.4f)
+                if (tipTimer > 2.8f)
                 {
                     tipTimer = 0f;
                     tipIndex = (tipIndex + 1) % Tips.Length;
                     tipText.text = Tips[tipIndex];
                 }
+                // each new tip pops in
+                float pop = 1f + 0.12f * Mathf.Exp(-tipTimer * 10f);
+                tipText.rectTransform.localScale = new Vector3(pop, pop, 1f);
             }
             else if (doneTimer < 0f)
             {
