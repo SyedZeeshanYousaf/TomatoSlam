@@ -38,13 +38,17 @@ namespace TomatoSlam
         public bool AutoShow { get; set; }
         public bool Visible => targetAlpha > 0.5f;
 
-        RectTransform root, rowsRoot;
-        CanvasGroup group;
-        Text subtitle;
+        // ---- saved in the scene by HUD "Build HUD (Edit Mode)". Rows are copies of "RowTemplate", one per player.
+        [Header("Leaderboard objects in the scene (filled by 'Build HUD')")]
+        [SerializeField] RectTransform root;
+        [SerializeField] RectTransform rowsRoot, rowTemplate;
+        [SerializeField] CanvasGroup group;
+        [SerializeField] Text subtitle;
+        [SerializeField] Button homeButton;
+        [SerializeField] CanvasGroup homeGroup;
         readonly List<Row> rows = new List<Row>();
         readonly List<Row> sorted = new List<Row>();
         float alpha, targetAlpha, pop = 1f;
-        CanvasGroup homeGroup;
         bool wasVisible;
         bool anyCounting;
         float countTickTimer;
@@ -98,18 +102,50 @@ namespace TomatoSlam
 
             // HOME button beside the title ribbon (back to the lobby). Clickable whenever the board is shown and the
             // pointer is free (between rounds, match end, touch); it fades with the board.
-            var home = MenuKit.Pill("HomeButton", root, new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(14f, 6f),
+            homeButton = MenuKit.Pill("HomeButton", root, new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(14f, 6f),
                 new Vector2(200f, 74f), MenuArt.IconHome, "HOME", 30);
-            homeGroup = home.gameObject.AddComponent<CanvasGroup>();
+            homeGroup = homeButton.gameObject.AddComponent<CanvasGroup>();
             homeGroup.ignoreParentGroups = true;
             homeGroup.alpha = 0f;
             homeGroup.blocksRaycasts = false;
-            home.onClick.AddListener(() =>
+
+            rowTemplate = BuildRowTemplate(rowsRoot);
+        }
+
+        void Start()
+        {
+            // the button's action is hooked up here (not saved in the scene)
+            if (homeButton != null) homeButton.onClick.AddListener(() =>
             {
                 UISfx.Pop();
                 if (MatchManager.Instance != null) MatchManager.Instance.QuitToMenu();
                 else UnityEngine.SceneManagement.SceneManager.LoadScene("GameLobby");
             });
+        }
+
+        /// <summary>The saved row look ("RowTemplate", switched off). Each player gets a copy of it.</summary>
+        static RectTransform BuildRowTemplate(Transform parent)
+        {
+            var t = UIFactory.CreateRect("RowTemplate", parent, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                Vector2.zero, new Vector2(Width - 40f, RowHeight));
+            var card = UIFactory.CreateImage("Card", t, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero,
+                t.sizeDelta, UIFactory.Cream, RuntimeSprites.Rounded);
+            UIFactory.AddTrim(card.transform, UIFactory.Terracotta).color = new Color(UIFactory.Terracotta.r, UIFactory.Terracotta.g, UIFactory.Terracotta.b, 0.7f);
+            UIFactory.CreateImage("Team", t, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(6f, 0f),
+                new Vector2(12f, RowHeight - 14f), Color.white, RuntimeSprites.Rounded);
+            UIFactory.CreateImage("Medal", t, new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(52f, 0f),
+                new Vector2(46f, 46f), new Color(1f, 1f, 1f, 0f), RuntimeSprites.Medal);
+            Cell(t, "Rank", 52f, 26, TextAnchor.MiddleCenter, UIFactory.Ink).text = "1";
+            Cell(t, "Name", 100f, 26, TextAnchor.MiddleLeft, UIFactory.Ink, 440f).text = "Player";
+            Cell(t, "Splats", 580f, 28, TextAnchor.MiddleCenter, UIFactory.Ink).text = "0";
+            Cell(t, "Outs", 700f, 28, TextAnchor.MiddleCenter, UIFactory.Ink).text = "0";
+            Cell(t, "Aim", 810f, 24, TextAnchor.MiddleCenter, new Color(0.35f, 0.2f, 0.12f)).text = "-";
+            Cell(t, "Score", 930f, 32, TextAnchor.MiddleCenter, UIFactory.TomatoRed).text = "0";
+            var crown = UIFactory.CreateImage("Crown", t, new Vector2(0f, 0.5f), new Vector2(0.5f, 0f),
+                new Vector2(52f, 18f), new Vector2(42f, 42f), UIFactory.Gold, RuntimeSprites.Crown);
+            crown.gameObject.SetActive(false);
+            t.gameObject.SetActive(false);
+            return t;
         }
 
         static void Header(Transform parent, string text, float x, float y, TextAnchor align)
@@ -122,27 +158,22 @@ namespace TomatoSlam
         Row CreateRow(TeamMember f)
         {
             var row = new Row { Fighter = f };
-            row.Root = UIFactory.CreateRect("Row_" + f.DisplayName, rowsRoot, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                Vector2.zero, new Vector2(Width - 40f, RowHeight));
+            row.Root = Instantiate(rowTemplate, rowsRoot);
+            row.Root.name = "Row_" + f.DisplayName;
+            row.Root.gameObject.SetActive(true);
 
-            row.Card = UIFactory.CreateImage("Card", row.Root, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero,
-                row.Root.sizeDelta, UIFactory.Cream, RuntimeSprites.Rounded);
-            UIFactory.AddTrim(row.Card.transform, UIFactory.Terracotta).color = new Color(UIFactory.Terracotta.r, UIFactory.Terracotta.g, UIFactory.Terracotta.b, 0.7f);
-            row.Stripe = UIFactory.CreateImage("Team", row.Root, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(6f, 0f),
-                new Vector2(12f, RowHeight - 14f), f.TeamColor, RuntimeSprites.Rounded);
-
-            row.Medal = UIFactory.CreateImage("Medal", row.Root, new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(52f, 0f),
-                new Vector2(46f, 46f), new Color(1f, 1f, 1f, 0f), RuntimeSprites.Medal);
-            row.Rank = Cell(row.Root, "Rank", 52f, 26, TextAnchor.MiddleCenter, UIFactory.Ink);
-            row.Name = Cell(row.Root, "Name", 100f, 26, TextAnchor.MiddleLeft, UIFactory.Ink, 440f);
-            row.Splats = Cell(row.Root, "Splats", 580f, 28, TextAnchor.MiddleCenter, UIFactory.Ink);
-            row.Outs = Cell(row.Root, "Outs", 700f, 28, TextAnchor.MiddleCenter, UIFactory.Ink);
-            row.Accuracy = Cell(row.Root, "Aim", 810f, 24, TextAnchor.MiddleCenter, new Color(0.35f, 0.2f, 0.12f));
-            row.Score = Cell(row.Root, "Score", 930f, 32, TextAnchor.MiddleCenter, UIFactory.TomatoRed);
-
-            var crownImg = UIFactory.CreateImage("Crown", row.Root, new Vector2(0f, 0.5f), new Vector2(0.5f, 0f),
-                new Vector2(52f, 18f), new Vector2(42f, 42f), UIFactory.Gold, RuntimeSprites.Crown);
-            row.Crown = crownImg.rectTransform;
+            Transform r = row.Root;
+            row.Card = r.Find("Card").GetComponent<Image>();
+            row.Stripe = r.Find("Team").GetComponent<Image>();
+            row.Stripe.color = f.TeamColor;
+            row.Medal = r.Find("Medal").GetComponent<Image>();
+            row.Rank = r.Find("Rank").GetComponent<Text>();
+            row.Name = r.Find("Name").GetComponent<Text>();
+            row.Splats = r.Find("Splats").GetComponent<Text>();
+            row.Outs = r.Find("Outs").GetComponent<Text>();
+            row.Accuracy = r.Find("Aim").GetComponent<Text>();
+            row.Score = r.Find("Score").GetComponent<Text>();
+            row.Crown = (RectTransform)r.Find("Crown");
             row.Crown.gameObject.SetActive(false);
 
             row.Y = -(rows.Count) * (RowHeight + RowGap);

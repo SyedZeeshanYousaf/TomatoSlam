@@ -70,12 +70,15 @@ namespace TomatoSlam
             "Make an account (or use Google) to keep your progress on any phone."
         };
 
-        RectTransform canvasRect, art, fill, tomato, sparks, bar, tipBoard;
-        Image blackout, sparksImg;
-        Text loadingText, tipText;
-        CanvasGroup barGroup;
+        // The loading screen UI lives in the scene as normal objects under "Loading Canvas".
+        // Build it with: right-click this component > Build Loading Screen UI (Edit Mode), then save the scene.
+        [Header("Loading screen UI in the scene (filled by 'Build Loading Screen UI')")]
+        [SerializeField] RectTransform canvasRect;
+        [SerializeField] RectTransform art, bar, fill, tomato, sparks, tipBoard;
+        [SerializeField] Image blackout, sparksImg;
+        [SerializeField] Text loadingText, tipText;
+        [SerializeField] CanvasGroup barGroup, rootGroup;
         AsyncOperation loading;
-        CanvasGroup rootGroup;
 
         // Tomato SFX: one long, stretchy squelch for the whole bar (pitch rises as it fills), a big splat at 100%.
         AudioSource stretch;
@@ -90,11 +93,20 @@ namespace TomatoSlam
             FirstLoadDone = true;
             DontDestroyOnLoad(gameObject); // stay on top while the next scene loads underneath
 
-            var canvas = UIFactory.CreateCanvas("Loading Canvas", 1000);
-            canvas.transform.SetParent(transform, false);
-            canvasRect = (RectTransform)canvas.transform;
-            rootGroup = canvas.gameObject.AddComponent<CanvasGroup>();
-            Build(canvas.transform);
+            // Use the UI saved in the scene. Only when there is none (e.g. Play pressed straight in GameLobby,
+            // which spawns this overlay from code) is it built here as a fallback.
+            if (canvasRect == null) CreateUI();
+
+            // start state (the edit-mode preview shows the bar half full; Play always starts from 0)
+            time = 0f; shown = 0f; lastFillWidth = 0f; tomatoAngle = 0f;
+            blackout.color = new Color(0.08f, 0.02f, 0.01f, 1f);
+            barGroup.alpha = 0f;
+            rootGroup.alpha = 1f;
+            rootGroup.blocksRaycasts = true;
+            loadingText.text = "LOADING 0%";
+            tipIndex = Random.Range(0, Tips.Length);
+            tipText.text = Tips[tipIndex];
+            SetProgress(0f);
 
             splatClip = Sfx("squishsplat_impact");
             var clip = Sfx("loading_stretch");
@@ -116,6 +128,59 @@ namespace TomatoSlam
                 if (loading != null) loading.allowSceneActivation = false;
             }
         }
+
+        /// <summary>Creates the loading screen UI under this object and links it to the fields above.</summary>
+        void CreateUI()
+        {
+            var canvas = UIFactory.CreateCanvas("Loading Canvas", 1000);
+            canvas.transform.SetParent(transform, false);
+            canvasRect = (RectTransform)canvas.transform;
+            rootGroup = canvas.gameObject.AddComponent<CanvasGroup>();
+            Build(canvas.transform);
+        }
+
+#if UNITY_EDITOR
+        /// <summary>
+        /// Builds the loading screen UI as real objects in the scene (Canvas, artwork, bar, tomato, tip board, texts),
+        /// using the PNGs in Resources/Splash and Art/Textures/MenuUI, so you can see and edit it without Play mode.
+        /// </summary>
+        [ContextMenu("Build Loading Screen UI (Edit Mode)")]
+        void BakeInEditor()
+        {
+            if (Application.isPlaying) { Debug.LogWarning("[Loading] Stop Play mode first."); return; }
+            var old = transform.Find("Loading Canvas");
+            if (old != null)
+            {
+                if (!UnityEditor.EditorUtility.DisplayDialog("Build Loading Screen UI",
+                        "This replaces 'Loading Canvas' (and your edits in it). Continue?", "Build", "Cancel")) return;
+                UnityEditor.Undo.DestroyObjectImmediate(old.gameObject);
+            }
+
+            bool hadEventSystem = FindFirstObjectByType<UnityEngine.EventSystems.EventSystem>() != null;
+            UnityEditor.Undo.RecordObject(this, "Build Loading Screen UI");
+            CreateUI();
+            UnityEditor.Undo.RegisterCreatedObjectUndo(canvasRect.gameObject, "Build Loading Screen UI");
+            if (!hadEventSystem)
+            {
+                var es = FindFirstObjectByType<UnityEngine.EventSystems.EventSystem>();
+                if (es != null) UnityEditor.Undo.RegisterCreatedObjectUndo(es.gameObject, "Build Loading Screen UI");
+            }
+
+            // Edit-mode preview: the screen as it looks mid-load. Play mode resets all of this on its first frame.
+            blackout.color = new Color(0.08f, 0.02f, 0.01f, 0f);
+            barGroup.alpha = 1f;
+            float s = Mathf.Max(1920f / ArtW, 1080f / ArtH); // fill the 1920x1080 reference screen
+            art.localScale = new Vector3(s, s, 1f);
+            shown = 1f; lastFillWidth = 0f; tomatoAngle = 0f;
+            SetProgress(0.45f);
+            shown = 0f;
+            loadingText.text = "LOADING 45%";
+
+            UnityEditor.EditorUtility.SetDirty(this);
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(gameObject.scene);
+            Debug.Log("[Loading] Loading screen UI built under 'Loading Canvas'. Move/restyle it freely (keep the names). Save the scene with Ctrl+S.");
+        }
+#endif
 
         static Sprite Load(string name) => Resources.Load<Sprite>("Splash/" + name);
 

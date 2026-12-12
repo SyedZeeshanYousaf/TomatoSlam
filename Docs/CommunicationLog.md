@@ -159,3 +159,80 @@
 - **Done:**
   - Added `com.unity.mobile.android-logcat` 1.4.7 to `Packages/manifest.json`. It installed, and the window opens with Alt+6 (Window → Analysis → Android Logcat).
 - **Still blocked:** the window shows "No device" because Windows still doesn't detect the phone on USB.
+
+## 2026-12-13 — Laptop restart, commit/push to all branches, logcat corruption still reproduces
+- **User:** restarted laptop after an earlier Unity freeze; asked to reconnect phone, reopen Unity and resume Logcat testing; then asked to commit and push code to zeeshan, Development and main branches, then test.
+- **Done:**
+  - Reconnected phone and Unity Editor after restart (Editor had itself crashed/closed once more; reopened via Unity Hub).
+  - `disk-check` PhoneBridge command confirmed OneDrive is running on the laptop, but the project folder (`D:\UnityProjects\BackUpTomatoSmash`) showed no OneDrive sync markers — ruled out as the cause.
+  - Committed all new work to `zeeshan` (GameLobby/CharacterCustomization/Shop scenes, account & career systems, Google Sign-In + Firebase cloud backend, diagnostic editor tools), excluding `ProjectSettings/ProjectSettings.asset` and `Assets/_Recovery/` as always.
+  - **Could not push or merge into Development/main from here**: this cloud session's network policy blocks `git push` outright (clone/fetch only), and a local branch checkout partway failed (needed file-delete permission, which was then granted) — left the repo correctly back on `zeeshan` with the commit intact. **You still need to push `zeeshan` and merge into Development/main yourself via GitHub Desktop.**
+  - Did a genuinely clean rebuild (cleared `Library/Bee` etc., forced script recompile via manual Ctrl+R in the Editor since file-watching doesn't pick up edits made through this remote bridge) — build succeeded, no errors.
+  - Reinstalled and tested on the phone via Logcat: **the `level1 (GameLobby.unity) is corrupted` / `Position out of bounds!` native crash still reproduces**, immediately after `CloudSave.Start()` begins its Firebase anonymous sign-in. This rules out build/Gradle cache staleness and OneDrive interference as causes.
+- **Current theory:** the corruption is in serialized data referenced by `GameLobby.unity` itself (the newly added Shop/account-related meshes, materials, or procedurally-generated sprite atlases under `Art/Textures/MenuUI`, `ShopUI`, `AccountUI`), not a cache or sync issue.
+- **Next:** bisect by temporarily removing the newest heavy assets from `GameLobby.unity`'s scene/build (Shop_Environment mesh, the generated UI sprite atlases) one at a time, rebuild, and retest to isolate which asset's data is corrupting.
+
+## 2026-12-13 — AccountUI sprite regeneration did not fix the crash
+- **Done:** You rebuilt the Account Panel in GameLobby.unity (regenerating `AccountUI_Sprite0_0/1_1.asset` fresh) and saved the scene; rebuilt and retested on the phone.
+- **Result:** Identical `level1 is corrupted` / `Position out of bounds!` crash on the `Loading.Preload` thread, same as before. Ruled out: the AccountUI sprite assets specifically being stale/corrupted leftovers — the bug reproduces even with freshly regenerated versions, meaning either the corruption is elsewhere in GameLobby's referenced assets, or it's something structural about how GameLobby.unity's content gets serialized for Android (not a one-off bad file).
+- **Stopping for the night** given the hour; next session should bisect further — e.g. temporarily stub the GameLobby scene down to just a camera + empty canvas (remove the 3D environment mesh, Account/Lobby UI, fighter prefab one at a time) and rebuild between each removal to isolate exactly which object's data triggers the "Position out of bounds" read.
+
+## 2026-12-13 — Check that UI assets are real files in Assets (MenuUI / GameLobby)
+- **User:** "check all of my ui assets are in assets folder, if not save them there"
+- **Checked:** GameLobby.unity: all 51 Image sprite references point to real assets (none empty). MenuUI folder: 22 of the 23 PNGs that `MenuArt.All` expects are there.
+- **Missing:** `Art/Textures/MenuUI/Icon_Home.png` (the HOME button icon on the Leaderboard, `Leaderboard.cs:102`) was never saved, so that icon is drawn in code at runtime.
+- **Tried:** a `menuart-ensure` PhoneBridge command to write it; it caused a compile error, so it was removed again (project compiles cleanly after the revert). **Still to do:** create Icon_Home.png.
+
+## 2026-12-13 — Loading / Splash screen as real scene objects
+- **User:** "i want my loading scene assets in the assets folder... i want splash UI also without play mode so i can see there"
+- **Checked:** every art/sound file the loading screen uses is a real file in Assets: `Resources/Splash/` (background, bar frame, fill, tomato, sparks + Sfx) and MenuUI (WoodPill, Icon_Tomato, Plank). There's no font file in the project, so text uses Unity's built-in `LegacyRuntime.ttf` (drop a .ttf into `Resources/Fonts/` named `Body`/`Heading` to use your own; the code already looks there).
+- **Problem:** Loading.unity and Splash.unity (~7 KB each) held only a camera + the SplashScreen script; the whole Canvas/artwork/bar/tips was built in `Start()` at runtime, so nothing was visible outside Play mode.
+- **Done:** `SplashScreen.cs` now keeps its UI as serialized scene objects. New right-click option on the component: **Build Loading Screen UI (Edit Mode)**, which builds "Loading Canvas" as real objects using the PNGs (shown at 45% as a preview). In Play mode it uses that saved UI and only builds in code if the scene has none (e.g. Play pressed directly in GameLobby).
+- **To use:** open Loading.unity → select "Loading" → right-click the Splash Screen component header → Build Loading Screen UI (Edit Mode) → Ctrl+S. (Splash.unity is an older copy, not in Build Settings; same option works there.)
+
+## 2026-12-13 — Account panel opens from SIGN UP / LOG IN
+- **User:** "i want this account canvas panel active when i press sign up or login" (screenshot: panel showing over the lobby with LOG OUT on top of SIGN UP / LOG IN)
+- **Cause:** after tonight's "Build Account Panel" rebuild, `AccountPanel` and every button were saved switched on in GameLobby.unity, so in the editor it covered the lobby with both signed-in and signed-out buttons at once. In Play mode `AccountPanel.cs` already hides it and opens it from the top-right "SIGN UP / LOG IN" button (AccountButton).
+- **Done:** `AccountPanel.cs` builder now saves the panel closed with LogOutButton hidden (the signed-out look). In GameLobby you unticked `AccountPanel` and `LogOutButton` and saved.
+- **Checked:** you pressed Play — panel is hidden at start and opens on SIGN UP / LOG IN showing only SIGN UP + LOG IN.
+- **To edit the panel later:** tick `AccountPanel` in the Hierarchy, make changes, untick it again, save.
+
+## 2026-12-13 — Audit: what is still made at runtime
+- **User:** "please confirm me all of the not made at runtime"
+- **Also fixed:**
+  - You renamed the canvas to "Account Canvas panal", so `AccountPanel.cs` couldn't find it and built a second copy at runtime. It now finds the canvas by name or by its AccountButton + AccountPanel children.
+  - Login works (Editor.log: logged in as 'Zeeshan', save restored and synced).
+  - The red "Unity Remote requirements check failed (adb forward tcp:7201)" error: Unity Remote Device set back to None.
+  - The red "TimelineWindow:OnOpenAsset ... expected signatures" errors are from the Timeline package (version mismatch), are harmless, and are NOT compile errors. The Editor log shows 0 compile errors. My earlier `menuart-ensure` command was wrongly reverted because of them; it's back and `Icon_Home.png` now exists.
+  - New PhoneBridge `missing-scripts` command: 0 missing scripts across all build scenes and prefabs.
+- **Saved in scenes (editable):** Loading Canvas; GameLobby (Lobby Canvas, account canvas, camera, sun, environment, fighter); CharacterCustomization (Customize Canvas, camera, sun, environment, fighter); Shop (Shop World, Shop Shots, Shop Cameras, camera, sun, environment); Arena (camera, sun, environment, HUD object, ground paint + tomato flood objects).
+- **Still built in code at runtime:** HUD.cs (whole in-match HUD + MobileControls + Leaderboard incl. HOME button), CashSystem (Cash Canvas), MenuStage "[Scene Fader]", EnemyHighlight markers, old MainMenu scene (not in build). These draw their sprites in code too.
+- **Runtime by design (gameplay/systems):** fighters spawned from Fighter.prefab, tomato pool, splats/juice FX, ground paint/flood textures, audio pools, render helpers, Photon NetworkRunner, CloudSave service.
+- **Open:** 45 "missing script (Unknown)" warnings in the log came from earlier Play runs; the saved scenes/prefabs are clean, so watch whether they come back.
+
+## 2026-12-13 — In-match UI, cash popup and scene fade saved (nothing UI built at runtime)
+- **User:** "yes please saved scene" (convert HUD, phone controls, Leaderboard, cash popup, scene fade)
+- **Done:**
+  - **UI shapes are real PNGs:** `RuntimeSprites.cs` now loads `Assets/_TomatoSlam/Resources/UISprites/*.png` (Rounded, Circle, Ring, FrameBorder, Azulejo, PapelPicado, Ribbon, Crown, Medal, Gradient, SoftGlow, Splat). If one is missing, the editor draws and saves it once; the game never draws them anymore.
+  - **Arena.unity → "HUD Canvas":** the whole in-match HUD, Leaderboard (with HOME) and phone controls (TouchControls) are saved objects. Right-click the HUD component → **Build HUD (Edit Mode)** to rebuild. Button actions are hooked up in code at Start (not saved). Per-player name tags / leaderboard rows are copies of the saved **TagTemplate** / **RowTemplate**. Arena got its own EventSystem.
+  - **Prefabs:** `Resources/Prefabs/Cash System.prefab` (wallet badge + prize panel) and `Resources/Prefabs/Scene Fader.prefab` (fade colour). The game creates them from these prefabs.
+  - New PhoneBridge command `bake-ui` does all of the above in one go.
+- **Big pre-existing bug found and fixed:** 10 MonoBehaviours shared a file with another class (UISway, ButtonBounce, UIIntro, MenuCashBadge, MenuCameraDrift, MenuFighter, SceneFader, TouchButton, VirtualJoystick, TouchLookArea). Unity can't link those to a script when saved, so 103 components across Arena, GameLobby, CharacterCustomization, Shop and MainMenu were saved without a script → "missing script" warnings, and lobby intro animations, button bounce, camera drift, flag sway and the cash badge didn't work in the saved menus. Each class now has its own file (`<ClassName>.cs`), and 112 scene/prefab references were repointed in place (no scenes rebuilt, your edits kept). `MenuStage.cs` is now an empty stub (safe to delete).
+- **Checked:** 0 compile errors; Unity scan: 0 missing scripts; every sprite in Arena (147) and both prefabs points to a real file in Assets; your Play test: HUD, Leaderboard, Pause/Resume/Menu, menu animations and fades all work; log after the test: 0 missing-script warnings, 0 exceptions, HUD used the saved version.
+- **Not yet tested:** the cash prize panel (only appears at the end of a full match) and phone controls on the actual phone.
+- **Still built at runtime by design:** fighters, tomatoes, splats, ground paint/flood textures, sound pools, EnemyHighlight markers, network runner, cloud save service.
+
+## 2026-12-13 — Two Console warnings checked
+- **User:** "i have two warning please check it"
+- **URP "Missing types ... URPReflectionProbeSettings":** the project's packages come from Unity 6000.3 (home PC, URP 17.3); the laptop runs 6000.2.2 (URP 17.2), which doesn't have that settings type. Harmless (one switched-off URP option is ignored on the laptop). Not deleted, because the home PC would add it back. The red "TimelineWindow:OnOpenAsset" error has the same cause. Real fix: same Unity version (6000.3.x) on both machines; that would also remove BuildApkOnce's URP version patching.
+- **"Database URL not set in the Firebase config":** printed by the Firebase SDK because google-services.json has no Realtime Database URL. The game uses Firestore + Auth only, so it's harmless; left as is.
+
+## 2026-12-13 — Phone test with Android Logcat: level1 crash is gone
+- **User:** "please testing using android logcat i connected my phone with it"
+- **Done:** PhoneBridge `build` command added (starts BuildApkOnce without a Ctrl+R). Fresh APK built (0 errors), installed on the Vivo V2111, recorded with logcat.
+- **Result:** no more `level1 is corrupted` crash. The game loads the lobby, Firebase signs in and syncs, the match loads and the HUD shows. Most likely cause of the old crash: GameLobby (level1) held 22 components saved with no script link (the shared-file bug fixed earlier tonight); their leftover data was written into the build and the phone couldn't read it.
+- **Found in the match:** "Can't add component because class 'CapsuleCollider' doesn't exist!" (SplatFX makes a temporary cylinder for its mesh; phone builds had stripped CapsuleCollider). Fixed with `Assets/_TomatoSlam/link.xml` keeping the primitive colliders. Rebuilding to verify.
+- **Note:** the logcat recording sometimes stops updating after ~20 s; restart it with logcat-stop / logcat-start.
+- **Retest after link.xml (04:45):** rebuilt (3.5 min, 0 errors), installed, played a match on the phone. Splats show; the phone's log buffer has no CapsuleCollider error, no other errors, no crash; Unity only logged at startup + cloud save. Fixed.
+- **Tip:** if an install hangs, the phone screen is probably locked. Unlock it.
+- **Still not tested on the phone:** touch controls in detail (joystick/jump/pause/crown) and the end-of-match cash prize panel.

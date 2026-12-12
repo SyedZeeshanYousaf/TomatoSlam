@@ -169,9 +169,8 @@ namespace TomatoSlam
         /// <summary>Finds the panel objects by name (so you can move and restyle them freely).</summary>
         bool Bind()
         {
-            var canvas = GameObject.Find(CanvasName);
-            if (canvas == null) return false;
-            var r = canvas.transform;
+            var r = FindCanvas();
+            if (r == null) return false;
             accountButton = Find<Button>(r, "AccountButton");
             accountLabel = accountButton != null ? Find<Text>(accountButton.transform, "Label") : null;
             var p = Find<Transform>(r, "AccountPanel");
@@ -196,6 +195,20 @@ namespace TomatoSlam
             }
             panel = p.gameObject;
             return true;
+        }
+
+        /// <summary>
+        /// The account canvas in this scene: "Account Canvas", or (if you renamed it) the root object that holds
+        /// both an "AccountButton" and an "AccountPanel".
+        /// </summary>
+        Transform FindCanvas()
+        {
+            var byName = GameObject.Find(CanvasName);
+            if (byName != null) return byName.transform;
+            foreach (var root in gameObject.scene.GetRootGameObjects())
+                if (Find<Transform>(root.transform, "AccountButton") != null && Find<Transform>(root.transform, "AccountPanel") != null)
+                    return root.transform;
+            return null;
         }
 
         static T Find<T>(Transform root, string name) where T : Component
@@ -270,7 +283,8 @@ namespace TomatoSlam
         void BakeInEditor()
         {
             if (Application.isPlaying) { Debug.LogWarning("[Account] Stop Play mode first."); return; }
-            var old = GameObject.Find(CanvasName);
+            var oldCanvas = FindCanvas();
+            var old = oldCanvas != null ? oldCanvas.gameObject : null;
             if (old != null)
             {
                 if (!EditorUtility.DisplayDialog("Build Account Panel", "This replaces 'Account Canvas' (and your edits in it). Continue?", "Build", "Cancel")) return;
@@ -287,8 +301,15 @@ namespace TomatoSlam
                 if (es != null) Undo.RegisterCreatedObjectUndo(es.gameObject, "Build Account Panel");
             }
             SaveSprites(canvas.transform);
+
+            // Save it the way the game starts: panel closed, signed-out buttons showing.
+            // The "SIGN UP / LOG IN" button (AccountButton) opens it in Play mode.
+            var logOut = Find<Transform>(canvas.transform, "LogOutButton");
+            if (logOut != null) logOut.gameObject.SetActive(false);
+            var accountPanel = Find<Transform>(canvas.transform, "AccountPanel");
+            if (accountPanel != null) accountPanel.gameObject.SetActive(false);
             EditorSceneManager.MarkSceneDirty(gameObject.scene);
-            Debug.Log("[Account] Account panel built under 'Account Canvas'. Move/restyle it (keep the names). Save with Ctrl+S.");
+            Debug.Log("[Account] Account panel built under 'Account Canvas' (saved closed: tick 'AccountPanel' in the Hierarchy to edit it). Move/restyle it (keep the names). Save with Ctrl+S.");
         }
 
         /// <summary>The UI sprites are generated in code; save copies as assets so they stay in the scene.</summary>

@@ -280,7 +280,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 49434498}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 338524514}
+  m_Script: {fileID: 11500000, guid: b1a310b9fe1c4700a97392e20d64a257, type: 3}
   m_Name: 
   m_EditorClassIdentifier: TomatoSlam::TomatoSlam.UIIntro
   from: {x: -400, y: 0}
@@ -295,7 +295,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 49434498}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 1753745365}
+  m_Script: {fileID: 11500000, guid: 629a1d6009744d1fb264d34a4e31f80b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: TomatoSlam::TomatoSlam.MenuCashBadge
 --- !u!114 &49434502
@@ -536,7 +536,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 282532383}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 323893763}
+  m_Script: {fileID: 11500000, guid: a719f9e57c1c4b298d91e0175ed3e75d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: TomatoSlam::TomatoSlam.ButtonBounce
 --- !u!114 &282532386
@@ -1051,7 +1051,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 486189691}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 323893763}
+  m_Script: {fileID: 11500000, guid: a719f9e57c1c4b298d91e0175ed3e75d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: TomatoSlam::TomatoSlam.ButtonBounce
 --- !u!114 &486189694
@@ -1275,7 +1275,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 561042610}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 376135184}
+  m_Script: {fileID: 11500000, guid: 5fa688db67044ec8b46cf8079641d7bc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: TomatoSlam::TomatoSlam.MenuCameraDrift
   amount: {x: 0.08, y: 0.04, z: 0.05}
@@ -1404,7 +1404,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 617029335}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 323893763}
+  m_Script: {fileID: 11500000, guid: a719f9e57c1c4b298d91e0175ed3e75d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: TomatoSlam::TomatoSlam.ButtonBounce
 --- !u!114 &617029338
@@ -2603,7 +2603,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 1087307177}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 323893763}
+  m_Script: {fileID: 11500000, guid: a719f9e57c1c4b298d91e0175ed3e75d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: TomatoSlam::TomatoSlam.ButtonBounce
 --- !u!114 &1087307180
@@ -3189,7 +3189,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 1299742135}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 338524514}
+  m_Script: {fileID: 11500000, guid: b1a310b9fe1c4700a97392e20d64a257, type: 3}
   m_Name: 
   m_EditorClassIdentifier: TomatoSlam::TomatoSlam.UIIntro
   from: {x: 0, y: 300}
@@ -3204,7 +3204,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 1299742135}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 323893763}
+  m_Script: {fileID: 11500000, guid: a719f9e57c1c4b298d91e0175ed3e75d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: TomatoSlam::TomatoSlam.ButtonBounce
 --- !u!114 &1299742139
@@ -3876,7 +3876,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 1477857489}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 338524514}
+  m_Script: {fileID: 11500000, guid: b1a310b9fe1c4700a97392e20d64a257, type: 3}
   m_Name: 
   m_EditorClassIdentifier: TomatoSlam::TomatoSlam.UIIntro
   from: {x: 0, y: 200}
@@ -3891,7 +3891,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 1477857489}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 323893763}
+  m_Script: {fileID: 11500000, guid: a719f9e57c1c4b298d91e0175ed3e75d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: TomatoSlam::TomatoSlam.ButtonBounce
 --- !u!114 &1477857493
@@ -4212,7 +4212,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 1722355005}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 323893763}
+  m_Script: {fileID: 11500000, guid: a719f9e57c1c4b298d91e0175ed3e75d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: TomatoSlam::TomatoSlam.ButtonBounce
 --- !u!114 &1722355008
@@ -4521,7 +4521,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 1760677019}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: aad4d242884d1934b8aa2c09afb6cd34, type: 3}
+  m_Script: {fileID: 11500000, guid: d42d4be822a94636b53d2f71deb28020, type: 3}
   m_Name: 
   m_EditorClassIdentifier: TomatoSlam::TomatoSlam.MenuFighter
   draggable: 1
@@ -4748,7 +4748,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 1771164666}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 323893763}
+  m_Script: {fileID: 11500000, guid: a719f9e57c1c4b298d91e0175ed3e75d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: TomatoSlam::TomatoSlam.ButtonBounce
 --- !u!114 &1771164669
@@ -4958,7 +4958,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 1826076818}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 323893763}
+  m_Script: {fileID: 11500000, guid: a719f9e57c1c4b298d91e0175ed3e75d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: TomatoSlam::TomatoSlam.ButtonBounce
 --- !u!114 &1826076821
@@ -5170,7 +5170,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 1831308500}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 338524514}
+  m_Script: {fileID: 11500000, guid: b1a310b9fe1c4700a97392e20d64a257, type: 3}
   m_Name: 
   m_EditorClassIdentifier: TomatoSlam::TomatoSlam.UIIntro
   from: {x: -400, y: 0}
@@ -5185,7 +5185,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 1831308500}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 323893763}
+  m_Script: {fileID: 11500000, guid: a719f9e57c1c4b298d91e0175ed3e75d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: TomatoSlam::TomatoSlam.ButtonBounce
 --- !u!114 &1831308504
@@ -5394,7 +5394,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 1856866399}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 323893763}
+  m_Script: {fileID: 11500000, guid: a719f9e57c1c4b298d91e0175ed3e75d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: TomatoSlam::TomatoSlam.ButtonBounce
 --- !u!114 &1856866402
@@ -5625,7 +5625,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 1926236600}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 338524514}
+  m_Script: {fileID: 11500000, guid: b1a310b9fe1c4700a97392e20d64a257, type: 3}
   m_Name: 
   m_EditorClassIdentifier: TomatoSlam::TomatoSlam.UIIntro
   from: {x: 820, y: 0}
@@ -5679,7 +5679,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 1927216831}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 338524514}
+  m_Script: {fileID: 11500000, guid: b1a310b9fe1c4700a97392e20d64a257, type: 3}
   m_Name: 
   m_EditorClassIdentifier: TomatoSlam::TomatoSlam.UIIntro
   from: {x: 0, y: -120}
@@ -5791,7 +5791,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 1945383474}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 323893763}
+  m_Script: {fileID: 11500000, guid: a719f9e57c1c4b298d91e0175ed3e75d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: TomatoSlam::TomatoSlam.ButtonBounce
 --- !u!114 &1945383477

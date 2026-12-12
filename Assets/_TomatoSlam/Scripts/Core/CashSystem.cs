@@ -105,21 +105,27 @@ namespace TomatoSlam
 
         // ------------------------------------------------------------------ runtime
 
+        /// <summary>The saved, editable Cash System (wallet badge + prize panel): open it to restyle.</summary>
+        public const string PrefabPath = "Assets/_TomatoSlam/Resources/Prefabs/Cash System.prefab";
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Create()
         {
             if (FindFirstObjectByType<CashSystem>() != null) return;
-            new GameObject("Cash System").AddComponent<CashSystem>();
+            var prefab = Resources.Load<CashSystem>("Prefabs/Cash System");
+            if (prefab != null) Instantiate(prefab).name = "Cash System";
+            else new GameObject("Cash System").AddComponent<CashSystem>(); // prefab missing: builds itself
         }
 
         /// <summary>Menus with their own cash badge (lobby, customization) hide the corner badge.</summary>
         public static bool WalletBadgeVisible = true;
 
-        Canvas canvas;
-        Text walletText;
-        GameObject walletBadge;
-        GameObject panel;
-        Text titleText, myText, myDetail, winText, loseText, totalText;
+        [Header("Saved UI (filled when the prefab is made)")]
+        [SerializeField] Canvas canvas;
+        [SerializeField] Text walletText;
+        [SerializeField] GameObject walletBadge;
+        [SerializeField] GameObject panel;
+        [SerializeField] Text titleText, myText, myDetail, winText, loseText, totalText;
         bool paid;
         float overSince = -1f;
         int lastShownWallet = -1;
@@ -127,6 +133,30 @@ namespace TomatoSlam
         void Awake()
         {
             DontDestroyOnLoad(gameObject); // lives across Loading -> Menu -> Arena
+            if (canvas == null) Build();
+        }
+
+#if UNITY_EDITOR
+        /// <summary>Saves the Cash System (with its UI) as the prefab above, so it is a real asset you can edit.</summary>
+        public static void SaveAsPrefab()
+        {
+            bool hadEventSystem = FindFirstObjectByType<UnityEngine.EventSystems.EventSystem>() != null;
+            var go = new GameObject("Cash System");
+            var cs = go.AddComponent<CashSystem>();
+            cs.Build();
+            if (!hadEventSystem) // don't leave an EventSystem behind in the open scene
+            {
+                var es = FindFirstObjectByType<UnityEngine.EventSystems.EventSystem>();
+                if (es != null) DestroyImmediate(es.gameObject);
+            }
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(PrefabPath));
+            UnityEditor.PrefabUtility.SaveAsPrefabAsset(go, PrefabPath);
+            DestroyImmediate(go);
+        }
+#endif
+
+        void Build()
+        {
             canvas = UIFactory.CreateCanvas("Cash Canvas", 30);
             canvas.transform.SetParent(transform, false);
             // wallet badge (top-left)

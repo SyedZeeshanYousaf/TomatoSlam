@@ -249,41 +249,6 @@ namespace TomatoSlam
         }
     }
 
-    /// <summary>Gentle pendulum sway (papel picado flags, hanging signs).</summary>
-    public class UISway : MonoBehaviour
-    {
-        public float angle = 5f;
-        public float speed = 1.6f;
-        public float phase;
-        RectTransform rt;
 
-        void Awake() => rt = (RectTransform)transform;
 
-        void Update()
-        {
-            rt.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(Time.unscaledTime * speed + phase) * angle);
-        }
-    }
-
-    /// <summary>Buttons grow a little on hover and squash on click.</summary>
-    public class ButtonBounce : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerDownHandler, IPointerUpHandler
-    {
-        float target = 1f, scale = 1f;
-        Selectable selectable;
-
-        void Awake() => selectable = GetComponent<Selectable>();
-
-        public void OnPointerEnter(PointerEventData e) { if (Interactable) target = 1.05f; }
-        public void OnPointerExit(PointerEventData e) => target = 1f;
-        public void OnPointerDown(PointerEventData e) { if (Interactable) target = 0.94f; }
-        public void OnPointerUp(PointerEventData e) => target = 1.05f;
-
-        bool Interactable => selectable == null || selectable.interactable;
-
-        void Update()
-        {
-            scale = Mathf.Lerp(scale, target, 1f - Mathf.Exp(-18f * Time.unscaledDeltaTime));
-            transform.localScale = new Vector3(scale, scale, 1f);
-        }
-    }
 }

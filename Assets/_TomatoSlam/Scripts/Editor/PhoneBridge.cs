@@ -65,6 +65,77 @@ namespace TomatoSlam.EditorTools
                         sb.AppendLine(Run("powershell.exe", "-NoProfile -Command \"Get-PnpDevice -PresentOnly | Where-Object { $_.FriendlyName -match 'Android|ADB|MTP|Phone|Y21' -or $_.Class -match 'WPD|AndroidUsbDeviceClass' } | Select-Object FriendlyName,Class,Status,ConfigManagerErrorCode,InstanceId | Format-List | Out-String -Width 300\""));
                     else if (line == "disk-check")   // checks for cloud-sync interference (OneDrive etc.) on the project folder
                         sb.AppendLine(Run("powershell.exe", "-NoProfile -Command \"Get-Process OneDrive,Dropbox,GoogleDriveFS -ErrorAction SilentlyContinue | Select-Object Name,Id | Format-Table | Out-String; (Get-Item 'D:\\UnityProjects\\BackUpTomatoSmash\\Assets\\_TomatoSlam\\Scenes\\GameLobby.unity').Attributes; fsutil file queryEa 'D:\\UnityProjects\\BackUpTomatoSmash\\Builds\\TomatoSlam.apk' 2>&1 | Out-String\""));
+                    else if (line == "menuart-ensure")   // writes any missing baked MenuUI PNGs (never overwrites existing ones)
+                    {
+                        global::TomatoSlam.MenuArt.EnsureAll();
+                        AssetDatabase.SaveAssets();
+                        AssetDatabase.Refresh();
+                        sb.AppendLine("MenuArt.EnsureAll() done");
+                    }
+                    else if (line == "missing-scripts")   // lists objects with missing scripts in every build scene + every prefab
+                    {
+                        int total = 0;
+                        System.Func<Transform, string> pathOf = x => { var n = x.name; while (x.parent != null) { x = x.parent; n = x.name + "/" + n; } return n; };
+                        System.Action<string, GameObject> scan = (where, root) =>
+                        {
+                            foreach (var t in root.GetComponentsInChildren<Transform>(true))
+                            {
+                                int n = GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(t.gameObject);
+                                if (n > 0) { total += n; sb.AppendLine(where + " :: " + pathOf(t) + "  (" + n + " missing)"); }
+                            }
+                        };
+                        foreach (var bs in EditorBuildSettings.scenes)
+                        {
+                            var sc = UnityEngine.SceneManagement.SceneManager.GetSceneByPath(bs.path);
+                            bool opened = false;
+                            if (!sc.isLoaded) { sc = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(bs.path, UnityEditor.SceneManagement.OpenSceneMode.Additive); opened = true; }
+                            foreach (var root in sc.GetRootGameObjects()) scan("scene " + bs.path, root);
+                            if (opened) UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true);
+                        }
+                        foreach (var guid in AssetDatabase.FindAssets("t:Prefab", new[] { "Assets/_TomatoSlam" }))
+                        {
+                            var path = AssetDatabase.GUIDToAssetPath(guid);
+                            var pf = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                            if (pf != null) scan("prefab " + path, pf);
+                        }
+                        sb.AppendLine("total missing scripts: " + total);
+                    }
+                    else if (line == "bake-ui")   // saves the code-made UI as real assets/scene objects
+                    {
+                        global::TomatoSlam.RuntimeSprites.EnsureAll();
+                        sb.AppendLine("UI shape PNGs: " + global::TomatoSlam.RuntimeSprites.Folder);
+                        global::TomatoSlam.CashSystem.SaveAsPrefab();
+                        sb.AppendLine("prefab: " + global::TomatoSlam.CashSystem.PrefabPath);
+                        global::TomatoSlam.SceneFader.SaveAsPrefab();
+                        sb.AppendLine("prefab: " + global::TomatoSlam.SceneFader.PrefabPath);
+
+                        const string arena = "Assets/_TomatoSlam/Scenes/Arena.unity";
+                        var sc = UnityEngine.SceneManagement.SceneManager.GetSceneByPath(arena);
+                        bool opened = false;
+                        if (sc.isLoaded && sc.isDirty) sb.AppendLine("SKIPPED Arena: it is open with unsaved changes (save it, then run bake-ui again)");
+                        else
+                        {
+                            if (!sc.isLoaded) { sc = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(arena, UnityEditor.SceneManagement.OpenSceneMode.Additive); opened = true; }
+                            global::TomatoSlam.HUD hud = null;
+                            foreach (var root in sc.GetRootGameObjects()) { hud = root.GetComponentInChildren<global::TomatoSlam.HUD>(true); if (hud != null) break; }
+                            if (hud == null) sb.AppendLine("Arena: no HUD component found");
+                            else
+                            {
+                                hud.BuildInEditor(false); // also gives the Arena its own EventSystem if it has none
+                                bool saved = UnityEditor.SceneManagement.EditorSceneManager.SaveScene(sc);
+                                sb.AppendLine("Arena: HUD Canvas built, scene saved = " + saved);
+                            }
+                            if (opened) UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true);
+                        }
+                        AssetDatabase.SaveAssets();
+                        sb.AppendLine("bake-ui done");
+                    }
+                    else if (line == "build")   // starts an APK build (BuildApkOnce) without needing a script reload
+                    {
+                        File.WriteAllText("Builds/build_request.txt", "build");
+                        EditorApplication.delayCall += BuildApkOnce.Run;
+                        sb.AppendLine("build started (see Builds/build_report.txt)");
+                    }
                     else sb.AppendLine(Run(adb, line));
                 }
                 catch (Exception e) { sb.AppendLine("ERROR: " + e.Message); }

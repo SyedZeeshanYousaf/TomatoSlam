@@ -3,34 +3,96 @@ using UnityEngine;
 namespace TomatoSlam
 {
     /// <summary>
-    /// Generates the UI art in code so the game needs no imported images.
-    /// Includes the Spanish fiesta pieces: azulejo tiles, gold-trimmed frames, papel picado flags,
-    /// ribbon banners, a crown and medal discs.
+    /// The UI shapes (rounded panel, circle, ring, gold frame, azulejo tile, papel picado flag, ribbon, crown,
+    /// medal, gradient, glow, splat). They are real PNG files in Assets/_TomatoSlam/Resources/UISprites,
+    /// so you can open and edit them. If one is missing, the editor draws it once and saves it there
+    /// (the drawing code below); in a build they are only loaded, never drawn.
     /// </summary>
     public static class RuntimeSprites
     {
+        public const string Folder = "Assets/_TomatoSlam/Resources/UISprites";
+        const string ResourcesPath = "UISprites/";
+
         static Sprite rounded, circle, ring, frameBorder, azulejo, papelPicado, ribbon, crown, medal, gradient, softGlow, splat;
 
-        public static Sprite Rounded => rounded != null ? rounded : (rounded = MakeRounded(64, 18));
-        public static Sprite Circle => circle != null ? circle : (circle = MakeCircle(128, 0f));
-        public static Sprite Ring => ring != null ? ring : (ring = MakeCircle(128, 0.8f));
+        public static Sprite Rounded => Get(ref rounded, "Rounded", () => MakeRounded(64, 18));
+        public static Sprite Circle => Get(ref circle, "Circle", () => MakeCircle(128, 0f));
+        public static Sprite Ring => Get(ref ring, "Ring", () => MakeCircle(128, 0.8f));
 
         /// <summary>Double gold line (outer + thin inner) for frames. 9-sliced, tint with Gold.</summary>
-        public static Sprite FrameBorder => frameBorder != null ? frameBorder : (frameBorder = MakeFrameBorder(64, 18));
+        public static Sprite FrameBorder => Get(ref frameBorder, "FrameBorder", () => MakeFrameBorder(64, 18));
         /// <summary>Blue-and-saffron Spanish tile (tileable). Use Image.Type.Tiled.</summary>
-        public static Sprite Azulejo => azulejo != null ? azulejo : (azulejo = MakeAzulejo(96));
+        public static Sprite Azulejo => Get(ref azulejo, "Azulejo", () => MakeAzulejo(96));
         /// <summary>Cut-paper fiesta flag (white mask, tint per flag).</summary>
-        public static Sprite PapelPicado => papelPicado != null ? papelPicado : (papelPicado = MakePapelPicado(96, 112));
+        public static Sprite PapelPicado => Get(ref papelPicado, "PapelPicado", () => MakePapelPicado(96, 112));
         /// <summary>Banner ribbon with notched ends (white mask). 9-sliced horizontally.</summary>
-        public static Sprite Ribbon => ribbon != null ? ribbon : (ribbon = MakeRibbon(128, 64));
-        public static Sprite Crown => crown != null ? crown : (crown = MakeCrown(96));
+        public static Sprite Ribbon => Get(ref ribbon, "Ribbon", () => MakeRibbon(128, 64));
+        public static Sprite Crown => Get(ref crown, "Crown", () => MakeCrown(96));
         /// <summary>Medal disc with a rim (white mask).</summary>
-        public static Sprite Medal => medal != null ? medal : (medal = MakeMedal(96));
+        public static Sprite Medal => Get(ref medal, "Medal", () => MakeMedal(96));
         /// <summary>Vertical white->transparent gradient (tint for sky / glow backgrounds).</summary>
-        public static Sprite Gradient => gradient != null ? gradient : (gradient = MakeGradient(8, 128));
-        public static Sprite SoftGlow => softGlow != null ? softGlow : (softGlow = MakeSoftGlow(128));
+        public static Sprite Gradient => Get(ref gradient, "Gradient", () => MakeGradient(8, 128));
+        public static Sprite SoftGlow => Get(ref softGlow, "SoftGlow", () => MakeSoftGlow(128));
         /// <summary>Irregular tomato splat blob (white mask).</summary>
-        public static Sprite Splat => splat != null ? splat : (splat = MakeSplat(128));
+        public static Sprite Splat => Get(ref splat, "Splat", () => MakeSplat(128));
+
+        /// <summary>All shape names (used by the editor to save every PNG at once).</summary>
+        public static void EnsureAll()
+        {
+            Sprite s = Rounded; s = Circle; s = Ring; s = FrameBorder; s = Azulejo; s = PapelPicado;
+            s = Ribbon; s = Crown; s = Medal; s = Gradient; s = SoftGlow; s = Splat;
+        }
+
+        static Sprite Get(ref Sprite cache, string name, System.Func<Sprite> draw)
+        {
+#if UNITY_EDITOR
+            // In edit mode only a saved asset will do (a drawn-in-memory sprite would be lost when a scene is saved).
+            if (cache != null && (Application.isPlaying || UnityEditor.EditorUtility.IsPersistent(cache))) return cache;
+#else
+            if (cache != null) return cache;
+#endif
+            cache = Resources.Load<Sprite>(ResourcesPath + name);
+#if UNITY_EDITOR
+            if (cache == null && !Application.isPlaying) cache = SaveAsset(name, draw());
+#endif
+            if (cache == null) cache = draw(); // last resort (PNG deleted): draw it so the game still works
+            return cache;
+        }
+
+#if UNITY_EDITOR
+        /// <summary>Writes a drawn sprite to Resources/UISprites/&lt;name&gt;.png with matching import settings.</summary>
+        static Sprite SaveAsset(string name, Sprite drawn)
+        {
+            string path = Folder + "/" + name + ".png";
+            if (!System.IO.File.Exists(path))
+            {
+                System.IO.Directory.CreateDirectory(Folder);
+                System.IO.File.WriteAllBytes(path, drawn.texture.EncodeToPNG());
+                UnityEditor.AssetDatabase.ImportAsset(path, UnityEditor.ImportAssetOptions.ForceSynchronousImport);
+                if (UnityEditor.AssetImporter.GetAtPath(path) is UnityEditor.TextureImporter imp)
+                {
+                    imp.textureType = UnityEditor.TextureImporterType.Sprite;
+                    imp.spriteImportMode = UnityEditor.SpriteImportMode.Single;
+                    imp.mipmapEnabled = false;
+                    imp.alphaIsTransparency = true;
+                    imp.wrapMode = drawn.texture.wrapMode;
+                    imp.filterMode = drawn.texture.filterMode;
+                    imp.textureCompression = UnityEditor.TextureImporterCompression.Uncompressed;
+                    imp.spritePixelsPerUnit = drawn.pixelsPerUnit;
+                    var s = new UnityEditor.TextureImporterSettings();
+                    imp.ReadTextureSettings(s);
+                    s.spriteMeshType = SpriteMeshType.FullRect;
+                    s.spriteAlignment = (int)SpriteAlignment.Custom;
+                    s.spritePivot = new Vector2(drawn.pivot.x / drawn.rect.width, drawn.pivot.y / drawn.rect.height);
+                    s.spriteBorder = drawn.border;
+                    imp.SetTextureSettings(s);
+                    imp.SaveAndReimport();
+                }
+            }
+            var saved = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>(path);
+            return saved != null ? saved : drawn;
+        }
+#endif
 
         static Texture2D NewTexture(int w, int h)
         {

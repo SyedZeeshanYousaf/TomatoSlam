@@ -16,7 +16,7 @@ namespace TomatoSlam.EditorTools
 
         static BuildApkOnce() { EditorApplication.delayCall += Run; }
 
-        static void Run()
+        internal static void Run()
         {
             if (!File.Exists(Marker)) return;
             if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling || EditorApplication.isUpdating)
@@ -101,3 +101,5 @@ namespace TomatoSlam.EditorTools
     }
 }
 // touch 1797102192
+// retrigger 1797108555
+// rearm 1797112892
