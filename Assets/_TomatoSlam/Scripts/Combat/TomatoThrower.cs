@@ -37,6 +37,17 @@ namespace TomatoSlam
         [Tooltip("Safety: launch anyway if the animation never reaches its release frame.")]
         [SerializeField] float maxReleaseDelay = 1f;
 
+        [Header("Crosshair lock (human players)")]
+        [Tooltip("If the crosshair point is on (or this close to) a living enemy, the tomato locks on and always hits.")]
+        [SerializeField] bool crosshairLock = true;
+        [SerializeField, Range(0f, 2f)] float lockRadius = 0.7f;
+        [Tooltip("Chance a throw with an enemy on the crosshair hits (1 = always, 0.75 = 3 out of 4).")]
+        [SerializeField, Range(0f, 1f)] float lockHitChance = 0.75f;
+        [Tooltip("On a missed roll the tomato flies this far past the enemy's side (m).")]
+        [SerializeField, Range(0.5f, 3f)] float lockMissDistance = 1.3f;
+        [Tooltip("Where on the enemy the locked tomato lands (height above their feet, m).")]
+        [SerializeField] float lockHeight = 1.1f;
+
         [Header("Sound")]
         [Tooltip("3D AudioSource on the fighter (the \"Throw Sound\" child) that plays the throw.")]
         [SerializeField] AudioSource throwAudio;
@@ -62,7 +73,12 @@ namespace TomatoSlam
 
         public int Ammo { get; private set; }
         /// <summary>Tomatoes a match started with (100 + what was bought in Uncle Fumy's shop).</summary>
-        public int MaxAmmo => Mathf.Max(ammoCapacity, matchStartAmmo);
+        public int MaxAmmo => Mathf.Max(Capacity, matchStartAmmo);
+        /// <summary>Most tomatoes a fighter can carry: the difficulty's Start Tomatoes (Easy 25 .. Extreme 100), else Ammo Capacity.</summary>
+        public int Capacity
+        {
+            get { var tune = TomatoFlood.Tuning; return tune != null && tune.startTomatoes > 0 ? tune.startTomatoes : ammoCapacity; }
+        }
         int matchStartAmmo;
         bool stockTaken;
         public bool IsCharging { get; private set; }
@@ -71,13 +87,18 @@ namespace TomatoSlam
 
         /// <summary>0..1 progress of the cart timer while standing at a cart (host / offline only).</summary>
         public float RestockProgress => restockTime > 0f ? Mathf.Clamp01(restockTimer / restockTime) : 0f;
-        public int RestockAmount => restockAmount;
+        /// <summary>Tomatoes per cart refill: the difficulty's Refill Tomatoes (Easy 5 .. Extreme 25), else Restock Amount.</summary>
+        public int RestockAmount
+        {
+            get { var tune = TomatoFlood.Tuning; return tune != null && tune.refillTomatoes > 0 ? tune.refillTomatoes : restockAmount; }
+        }
         public float RestockTime => restockTime;
         /// <summary>Time.time of the last restock and how many tomatoes it gave (host / offline only).</summary>
         public float LastRestockTime { get; private set; } = -10f;
         public int LastRestockGiven { get; private set; }
         public bool IsThrowing => hasPending;
         public Tomato TomatoPrefab => tomatoPrefab;
+        public float LockHeight => lockHeight;
         public Collider[] OwnColliders => ownColliders;
         public TeamMember Member => member;
 
@@ -130,13 +151,13 @@ namespace TomatoSlam
             // Tomato cart: stand next to it for restockTime seconds and get restockAmount tomatoes.
             // Only living fighters can restock, and leaving the cart (or dying) restarts the timer.
             NearCrate = member != null && member.IsAlive && TomatoCrate.AnyInRange(transform.position);
-            if (NearCrate && Ammo < ammoCapacity)
+            if (NearCrate && Ammo < Capacity)
             {
                 restockTimer += Time.deltaTime;
                 if (restockTimer >= restockTime)
                 {
                     int before = Ammo;
-                    Ammo = Mathf.Min(ammoCapacity, Ammo + restockAmount);
+                    Ammo = Mathf.Min(Capacity, Ammo + RestockAmount);
                     LogAmmoUp(before, "tomato cart restock (stood at a cart " + restockTime + "s)");
                     LastRestockGiven = Ammo - before;
                     LastRestockTime = Time.time;
@@ -224,19 +245,53 @@ namespace TomatoSlam
         {
             if (Ammo <= 0) return;
             Vector3 origin = ThrowOrigin;
+            TeamMember locked = FindLock(target, out bool onCap);
+            Vector3 local = locked != null && onCap ? locked.Cap.LocalCentreIn(locked.transform) : new Vector3(0f, lockHeight, 0f);
+            if (locked != null)
+            {
+                target = locked.transform.TransformPoint(local);
+                var tune = TomatoFlood.Tuning;   // difficulty's accuracy (Arena > TomatoFlood > Levels), else this prefab's
+                if (UnityEngine.Random.value > (tune != null ? tune.crosshairHitChance : lockHitChance))
+                {
+                    // missed roll: aim just past the enemy's left or right side, no lock-on
+                    Vector3 side = Vector3.Cross(Vector3.up, (target - origin).normalized).normalized;
+                    target += side * (UnityEngine.Random.value < 0.5f ? -lockMissDistance : lockMissDistance);
+                    locked = null;
+                }
+            }
             Vector3 velocity = Ballistics.SolveVelocity(origin, target, SpeedFor(charge), Ballistics.Gravity);
             Tomato tomato = Tomato.Spawn(tomatoPrefab, origin, UnityEngine.Random.rotation);
             tomato.Launch(velocity, member, baseRedness + fullChargeBonus * Mathf.Clamp01(charge), ownColliders);
-            NetBridge.TomatoLaunched?.Invoke(this, origin, velocity);
+            if (locked != null) tomato.HomeOn(locked, local);
+            NetBridge.TomatoLaunched?.Invoke(this, origin, velocity, locked);
             PlayThrowSound(charge);
             Ammo--;
+        }
+
+        static readonly Collider[] lockHits = new Collider[16];
+
+        /// <summary>A living enemy on (or within lockRadius of) the crosshair point, for human throwers. Null = normal throw.</summary>
+        TeamMember FindLock(Vector3 aimPoint, out bool onCap)
+        {
+            onCap = false;
+            if (!crosshairLock || member == null || !member.IsHuman) return null;
+            int n = Physics.OverlapSphereNonAlloc(aimPoint, lockRadius, lockHits, ~0, QueryTriggerInteraction.Ignore);
+            TeamMember best = null; float bestD = float.MaxValue;
+            for (int i = 0; i < n; i++)
+            {
+                var tm = lockHits[i].GetComponentInParent<TeamMember>();
+                if (tm == null || tm == member || tm.Team == member.Team || !tm.IsAlive) continue;
+                float d = (lockHits[i].ClosestPoint(aimPoint) - aimPoint).sqrMagnitude;
+                if (d < bestD) { bestD = d; best = tm; onCap = RedCap.HitBy(lockHits[i]) != null; }
+            }
+            return best;
         }
 
         /// <summary>The juicy swish as the tomato leaves the hand. A fully charged throw is a bit louder and deeper.
         /// Also called on other players' screens in online matches (NetMatch.RPC_Tomato).</summary>
         public void PlayThrowSound(float charge = 0.5f)
         {
-            if (throwSound == null) return;
+            if (throwSound == null || !GameSettings.SoundOn) return;   // Settings > Sound
             charge = Mathf.Clamp01(charge);
             float vol = throwVolume * Mathf.Lerp(0.8f, 1f, charge);
             float pitch = Mathf.Lerp(1.05f, 0.92f, charge) + UnityEngine.Random.Range(-throwPitchVariation, throwPitchVariation);
@@ -259,11 +314,12 @@ namespace TomatoSlam
         }
 #endif
 
-        /// <summary>Back to a full 100 (start of every round).</summary>
+        /// <summary>Start of every round: the difficulty's starting tomatoes (Easy 25 .. Extreme 100).</summary>
         public void Refill()
         {
             int before = Ammo;
-            Ammo = ammoCapacity;
+            int start = Capacity;
+            Ammo = start;
 
             // First round: the local player also gets the tomatoes bought in the shop (and the stock is used up).
             if (stockTaken) matchStartAmmo = 0;
@@ -273,7 +329,7 @@ namespace TomatoSlam
                 int bonus = ShopSystem.TakeStock();
                 if (bonus > 0)
                 {
-                    Ammo = ammoCapacity + bonus;
+                    Ammo = start + bonus;
                     matchStartAmmo = Ammo;
                 }
             }

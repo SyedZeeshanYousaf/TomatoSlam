@@ -23,8 +23,18 @@ namespace TomatoSlam
         [Tooltip("Silent beyond this distance (m).")]
         [SerializeField] float soundMaxDistance = 35f;
 
+        [Header("Crosshair lock (100% hit)")]
+        [Tooltip("How hard a locked tomato steers toward its target (m/s per second).")]
+        [SerializeField] float homingSteer = 90f;
+        [Tooltip("Inside this distance the tomato flies straight into the target.")]
+        [SerializeField] float homingFinalDistance = 2.5f;
+
         Rigidbody body;
         Collider ownCollider;
+        Transform homingTarget;
+        RednessHealth homingHealth;
+        Vector3 homingOffset;
+        float homingSpeed;
         TeamMember thrower;
         float rednessAmount;
         bool consumed;
@@ -143,7 +153,33 @@ namespace TomatoSlam
             body.angularVelocity = Random.insideUnitSphere * 10f;
             expireAt = Time.time + lifetime;
             launched = true;
+            homingTarget = null; homingHealth = null;
             if (!cosmetic) MatchStats.RegisterThrow(owner);
+        }
+
+        /// <summary>Crosshair lock: steer into this enemy until it hits (stops if they're already out).</summary>
+        public void HomeOn(TeamMember target, Vector3 localAimPoint)
+        {
+            if (target == null) return;
+            homingTarget = target.transform;
+            homingHealth = target.Health;
+            homingOffset = localAimPoint;
+            homingSpeed = Mathf.Max(14f, body.linearVelocity.magnitude);
+            expireAt = Time.time + lifetime;
+        }
+
+        void FixedUpdate()
+        {
+            if (!launched || consumed || homingTarget == null) return;
+            if (!homingTarget.gameObject.activeInHierarchy || (homingHealth != null && homingHealth.IsOut)) { homingTarget = null; return; }
+            Vector3 aim = homingTarget.TransformPoint(homingOffset);
+            Vector3 to = aim - body.position;
+            float dist = to.magnitude;
+            if (dist < 0.01f) return;
+            Vector3 desired = to / dist * homingSpeed;
+            body.linearVelocity = dist <= homingFinalDistance
+                ? desired                                                                              // last stretch: straight in
+                : Vector3.MoveTowards(body.linearVelocity, desired, homingSteer * Time.fixedDeltaTime); // curve toward them
         }
 
         void Update()
@@ -165,6 +201,7 @@ namespace TomatoSlam
 
             launched = false;
             thrower = null;
+            homingTarget = null; homingHealth = null;
 
             var stack = sourcePrefab != null ? PoolFor(sourcePrefab) : null;
             if (stack == null || stack.Count >= MaxPooled)
@@ -201,7 +238,8 @@ namespace TomatoSlam
                 bool friendly = thrower != null && victim != null && victim.Team == thrower.Team;
                 if (!friendly && !health.IsOut && !cosmetic)
                 {
-                    health.ApplyHit(rednessAmount, contact.point, thrower);
+                    var cap = RedCap.HitBy(collision.collider);   // a tomato on the red cap counts extra
+                    health.ApplyHit(cap != null ? rednessAmount * cap.DamageMultiplier : rednessAmount, contact.point, thrower);
                     hitEnemy = true;
                 }
             }

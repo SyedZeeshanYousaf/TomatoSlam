@@ -30,8 +30,8 @@ namespace TomatoSlam
         // ---- raised by the game (host side) -------------------------------------------
         /// <summary>The Arena scene is loaded and MatchManager is waiting for the network to spawn fighters.</summary>
         public static Action ArenaReady;
-        /// <summary>(thrower, origin, velocity) a real tomato was launched on the host.</summary>
-        public static Action<TomatoThrower, Vector3, Vector3> TomatoLaunched;
+        /// <summary>(thrower, origin, velocity, locked target or null) a real tomato was launched on the host.</summary>
+        public static Action<TomatoThrower, Vector3, Vector3, TeamMember> TomatoLaunched;
         /// <summary>(victim, world point, attacker) a hit landed on the host.</summary>
         public static Action<RednessHealth, Vector3, TeamMember> BodyHit;
         /// <summary>(victim, attacker) someone is out, on the host.</summary>

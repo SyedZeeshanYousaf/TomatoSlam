@@ -42,7 +42,7 @@ namespace TomatoSlam
         void Update()
         {
             if (fade < 1f) fade = Mathf.Min(1f, fade + Time.unscaledDeltaTime / fadeInSeconds);
-            source.volume = volume * fade * Mathf.Clamp01(Master);
+            source.volume = GameSettings.MusicOn ? volume * fade * Mathf.Clamp01(Master) : 0f;   // Settings > Music
         }
 
         void OnDestroy() { if (Instance == this) Instance = null; }

@@ -292,6 +292,103 @@ namespace TomatoSlam.EditorTools
                             if (opened) UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true);
                         }
                     }
+                    else if (line == "difficulty-tuning")   // Arena TomatoFlood levels: walk/run speed + crosshair hit chance per difficulty
+                    {
+                        const string path = "Assets/_TomatoSlam/Scenes/Arena.unity";
+                        var sc = UnityEngine.SceneManagement.SceneManager.GetSceneByPath(path);
+                        if (EditorApplication.isPlayingOrWillChangePlaymode) sb.AppendLine("SKIPPED: Unity is in Play mode");
+                        else if (sc.isLoaded && sc.isDirty) sb.AppendLine("SKIPPED: Arena is open with unsaved changes (save it, then run again)");
+                        else
+                        {
+                            bool opened = false;
+                            if (!sc.isLoaded) { sc = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(path, UnityEditor.SceneManagement.OpenSceneMode.Additive); opened = true; }
+                            global::TomatoSlam.TomatoFlood flood = null;
+                            foreach (var r in sc.GetRootGameObjects()) { if (flood == null) flood = r.GetComponentInChildren<global::TomatoSlam.TomatoFlood>(true); }
+                            bool done = flood != null && flood.FillFighterTuningInEditor();
+                            sb.AppendLine("difficulty tuning filled: " + done);
+                            if (done) { UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(sc); sb.AppendLine("scene saved = " + UnityEditor.SceneManagement.EditorSceneManager.SaveScene(sc)); }
+                            if (opened) UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true);
+                        }
+                    }
+                    else if (line == "cap-model-info")   // imports Art/Models/cap.fbx (no camera/lights/materials) and reports its shape
+                    {
+                        const string mp = "Assets/_TomatoSlam/Art/Models/cap.fbx";
+                        AssetDatabase.ImportAsset(mp, ImportAssetOptions.ForceSynchronousImport);
+                        var mi = AssetImporter.GetAtPath(mp) as ModelImporter;
+                        if (mi == null) sb.AppendLine("cap.fbx not imported yet");
+                        else
+                        {
+                            if (mi.importCameras || mi.importLights || mi.materialImportMode != ModelImporterMaterialImportMode.None)
+                            { mi.importCameras = false; mi.importLights = false; mi.materialImportMode = ModelImporterMaterialImportMode.None; mi.SaveAndReimport(); }
+                            var model = AssetDatabase.LoadAssetAtPath<GameObject>(mp);
+                            var inst = (GameObject)PrefabUtility.InstantiatePrefab(model);
+                            foreach (var t in inst.GetComponentsInChildren<Transform>(true))
+                                sb.AppendLine($"node {t.name}: pos {t.localPosition} rot {t.localEulerAngles} scale {t.localScale} comps {string.Join(",", System.Array.ConvertAll(t.GetComponents<Component>(), c => c.GetType().Name))}");
+                            foreach (var mf in inst.GetComponentsInChildren<MeshFilter>(true))
+                            {
+                                var m = mf.sharedMesh; var v = m.vertices;
+                                Vector3 mn = Vector3.one * 1e9f, mx = Vector3.one * -1e9f;
+                                foreach (var p in v) { var w = inst.transform.InverseTransformPoint(mf.transform.TransformPoint(p)); mn = Vector3.Min(mn, w); mx = Vector3.Max(mx, w); }
+                                sb.AppendLine($"mesh {m.name}: verts {v.Length}, bounds in model space min {mn} max {mx}");
+                                // where is the mass: split into 3 slabs along each axis and count vertices
+                                for (int ax = 0; ax < 3; ax++)
+                                {
+                                    int[] c = new int[6];
+                                    foreach (var p in v) { var w = inst.transform.InverseTransformPoint(mf.transform.TransformPoint(p)); float f = Mathf.InverseLerp(mn[ax], mx[ax], w[ax]); c[Mathf.Min(5, (int)(f * 6))]++; }
+                                    sb.AppendLine($"  axis {"xyz"[ax]} slabs: {string.Join(" ", c)}");
+                                }
+                            }
+                            UnityEngine.Object.DestroyImmediate(inst);
+                        }
+                    }
+                    else if (line == "cap-low")   // the cap mesh transform the user tuned in Play mode
+                    {
+                        if (EditorApplication.isPlayingOrWillChangePlaymode) sb.AppendLine("SKIPPED: Unity is in Play mode");
+                        else sb.Append(global::TomatoSlam.RedCap.SetModelTransformInEditor(new Vector3(-0.14966f, -4.208f, -0.14138f), new Vector3(-77.633f, 0f, 0f), 87.7642f));
+                    }
+                    else if (line == "settings-panel")   // GameLobby: gear button + SETTINGS panel (music / sound / vibration)
+                    {
+                        const string path = "Assets/_TomatoSlam/Scenes/GameLobby.unity";
+                        var sc = UnityEngine.SceneManagement.SceneManager.GetSceneByPath(path);
+                        if (EditorApplication.isPlayingOrWillChangePlaymode) sb.AppendLine("SKIPPED: Unity is in Play mode");
+                        else if (sc.isLoaded && sc.isDirty) sb.AppendLine("SKIPPED: GameLobby is open with unsaved changes (save it, then run again)");
+                        else
+                        {
+                            bool opened = false;
+                            if (!sc.isLoaded) { sc = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(path, UnityEditor.SceneManagement.OpenSceneMode.Additive); opened = true; }
+                            Transform card = null;
+                            foreach (var r in sc.GetRootGameObjects()) if (card == null) card = global::TomatoSlam.MenuKit.Find(r.transform, "PlayerCard");
+                            var canvas = card != null ? card.GetComponentInParent<Canvas>().rootCanvas.transform : null;
+                            var sp = canvas != null ? global::TomatoSlam.SettingsPanel.BuildInEditor(canvas, new Vector2(-82f, -282f)) : null;
+                            sb.AppendLine("settings panel built: " + (sp != null) + (canvas != null ? " in " + canvas.name : ""));
+                            if (sp != null) { UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(sc); sb.AppendLine("scene saved = " + UnityEditor.SceneManagement.EditorSceneManager.SaveScene(sc)); }
+                            if (opened) UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true);
+                        }
+                    }
+                    else if (line == "cap-popup")   // Arena HUD Canvas: RED CAP WINNER popup (PNG art, hidden until match over)
+                    {
+                        const string path = "Assets/_TomatoSlam/Scenes/Arena.unity";
+                        AssetDatabase.Refresh();
+                        var sc = UnityEngine.SceneManagement.SceneManager.GetSceneByPath(path);
+                        if (EditorApplication.isPlayingOrWillChangePlaymode) sb.AppendLine("SKIPPED: Unity is in Play mode");
+                        else if (sc.isLoaded && sc.isDirty) sb.AppendLine("SKIPPED: Arena is open with unsaved changes (save it, then run again)");
+                        else
+                        {
+                            bool opened = false;
+                            if (!sc.isLoaded) { sc = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(path, UnityEditor.SceneManagement.OpenSceneMode.Additive); opened = true; }
+                            Transform hud = null;
+                            foreach (var r in sc.GetRootGameObjects()) if (r.name == "HUD Canvas" || hud == null && r.GetComponentInChildren<global::TomatoSlam.HUD>(true) != null) hud = r.name == "HUD Canvas" ? r.transform : global::TomatoSlam.MenuKit.Find(r.transform, "HUD Canvas");
+                            var popup = hud != null ? global::TomatoSlam.CapWinnerPopup.BuildInEditor(hud) : null;
+                            sb.AppendLine("cap popup built: " + (popup != null) + (hud != null ? " in " + hud.name : " (no HUD Canvas found)"));
+                            if (popup != null) { UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(sc); sb.AppendLine("scene saved = " + UnityEditor.SceneManagement.EditorSceneManager.SaveScene(sc)); }
+                            if (opened) UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true);
+                        }
+                    }
+                    else if (line == "red-cap")   // builds the Red Cap prefab + material and puts it on the Head of Fighter / NetFighter
+                    {
+                        if (EditorApplication.isPlayingOrWillChangePlaymode) sb.AppendLine("SKIPPED: Unity is in Play mode");
+                        else { sb.Append(global::TomatoSlam.RedCap.BuildAndAttachInEditor()); AssetDatabase.SaveAssets(); }
+                    }
                     else if (line == "splash-split" || line == "splash-split force")   // Loading scene: bar/text/tips into a fit-to-screen UI layer
                     {
                         const string path = "Assets/_TomatoSlam/Scenes/Loading.unity";

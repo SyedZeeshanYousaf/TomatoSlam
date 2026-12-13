@@ -28,7 +28,7 @@ namespace TomatoSlam
         public static void Play(AudioClip[] clips, Vector3 position, float volume = 1f,
             float minDistance = 2f, float maxDistance = 35f, float pitchVariation = 0.12f)
         {
-            if (clips == null || clips.Length == 0) return;
+            if (clips == null || clips.Length == 0 || !GameSettings.SoundOn) return;   // Settings > Sound
             AudioClip clip = clips[Random.Range(0, clips.Length)];
             if (clip == null) return;
 

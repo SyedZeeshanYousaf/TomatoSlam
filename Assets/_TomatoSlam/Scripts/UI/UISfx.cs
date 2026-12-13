@@ -72,7 +72,7 @@ namespace TomatoSlam
 
         static void Play(AudioClip clip, float volume, float pitch = 1f)
         {
-            if (clip == null || Volume <= 0f) return;
+            if (clip == null || Volume <= 0f || !GameSettings.SoundOn) return;   // Settings > Sound
             if (sources == null || sources[0] == null)
             {
                 var go = new GameObject("[UISfx]") { hideFlags = HideFlags.HideAndDontSave };

@@ -350,7 +350,7 @@ namespace TomatoSlam
             // Thick tomato sauce bubbling on a slow boil: fades in with the bar, bubbles a little faster as it fills, fades out at 100%.
             if (stretch != null)
             {
-                float want = shown < 1f ? barIn * 0.9f * UISfx.Volume / 0.7f : 0f;
+                float want = shown < 1f && GameSettings.SoundOn ? barIn * 0.9f * UISfx.Volume / 0.7f : 0f;
                 stretch.volume = Mathf.MoveTowards(stretch.volume, want, dt * (shown < 1f ? 2f : 6f));
                 stretch.pitch = Mathf.Lerp(0.85f, 1.1f, shown);   // stays slow and thick
                 MusicPlayer.Master = shown < 1f ? 0.35f : Mathf.MoveTowards(MusicPlayer.Master, 1f, dt);   // music quieter while the sauce bubbles

@@ -35,6 +35,9 @@ namespace TomatoSlam
         public RednessHealth Health { get; private set; }
         public CharacterMotor Motor { get; private set; }
         public TomatoThrower Thrower { get; private set; }
+        /// <summary>The red cap on this fighter's head (worn only by last match's top scorer).</summary>
+        public RedCap Cap { get; private set; }
+        public bool HasCap => Cap != null && Cap.Worn;
 
         public bool IsAlive => Health != null && !Health.IsOut;
 
@@ -43,6 +46,7 @@ namespace TomatoSlam
             Health = GetComponent<RednessHealth>();
             Motor = GetComponent<CharacterMotor>();
             Thrower = GetComponent<TomatoThrower>();
+            Cap = GetComponentInChildren<RedCap>(true);
             ApplyTeamColor();
         }
 

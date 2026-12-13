@@ -331,8 +331,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 69cef670ebe9ad649b8fae62085ac777, type: 3}
   m_Name: 
   m_EditorClassIdentifier: TomatoSlam::TomatoSlam.CharacterMotor
-  walkSpeed: 4.6
-  sprintSpeed: 7
+  walkSpeed: 3.45
+  sprintSpeed: 5.25
   acceleration: 30
   deceleration: 45
   turnSpeed: 720
@@ -384,6 +384,11 @@ MonoBehaviour:
   chargeTime: 0.8
   cooldown: 0.2
   maxReleaseDelay: 1
+  crosshairLock: 1
+  lockRadius: 0.7
+  lockHitChance: 0.75
+  lockMissDistance: 1.3
+  lockHeight: 1.1
   throwAudio: {fileID: 3815310573981501139}
   throwSound: {fileID: 8300000, guid: 595db05276039e9458658a5fba4d6899, type: 3}
   throwVolume: 0.8
@@ -425,8 +430,8 @@ MonoBehaviour:
   legRight: {fileID: 6303012772311662511}
   walkSwing: 40
   runSwing: 60
-  walkSpeed: 4.6
-  runSpeed: 7
+  walkSpeed: 3.45
+  runSpeed: 5.25
   legLength: 0.8
   runLean: 8
   bobHeight: 0.05
@@ -573,11 +578,82 @@ MonoBehaviour:
   _Ammo: 0
   _NearCrate:
     RawValue: 0
+  _HasCap:
+    RawValue: 0
   _StatThrown: 0
   _StatHits: 0
   _StatMisses: 0
   _StatOnGround: 0
   _StatOuts: 0
+--- !u!1 &2426950261377431774
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 6883887989072169983}
+  - component: {fileID: 384853419880606169}
+  - component: {fileID: 7699732525771843896}
+  m_Layer: 0
+  m_Name: Red Cap
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 0
+--- !u!4 &6883887989072169983
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2426950261377431774}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0.38999987, z: -0.010000005}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 4590338146842447057}
+  m_Father: {fileID: 7165889393788288840}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!65 &384853419880606169
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2426950261377431774}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.39832962, y: 0.36314806, z: 0.6733473}
+  m_Center: {x: -0.000011920929, y: -0.009426802, z: 0.084202535}
+--- !u!114 &7699732525771843896
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2426950261377431774}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: afde57d8390219f488263563849ca23e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: TomatoSlam::TomatoSlam.RedCap
+  hitZone: {fileID: 384853419880606169}
+  damageMultiplier: 2
 --- !u!1 &2575214388255859200
 GameObject:
   m_ObjectHideFlags: 0
@@ -606,7 +682,8 @@ Transform:
   m_LocalPosition: {x: 0, y: 0.74000007, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
-  m_Children: []
+  m_Children:
+  - {fileID: 6883887989072169983}
   m_Father: {fileID: 8669839391263002084}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &3151361975799294209
@@ -834,6 +911,38 @@ Transform:
   m_Children: []
   m_Father: {fileID: 146794487392920560}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &3819044331286189675
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 4590338146842447057}
+  m_Layer: 0
+  m_Name: Cap Model
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &4590338146842447057
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3819044331286189675}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 1, z: 0, w: -0.00000004371139}
+  m_LocalPosition: {x: -0.00011651424, y: -0.04904051, z: 0.013335637}
+  m_LocalScale: {x: 0.028782673, y: 0.028782673, z: 0.028782673}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 3941394381801756920}
+  m_Father: {fileID: 6883887989072169983}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &4378315525597033428
 GameObject:
   m_ObjectHideFlags: 0
@@ -1021,6 +1130,95 @@ SkinnedMeshRenderer:
     m_Center: {x: 0, y: 0.2, z: 0}
     m_Extent: {x: 1.3, y: 1.4, z: 1.3}
   m_DirtyAABB: 0
+--- !u!1 &5358561323505718675
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 3941394381801756920}
+  - component: {fileID: 3826891763915748896}
+  - component: {fileID: 6165116986456121707}
+  m_Layer: 0
+  m_Name: LOW
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &3941394381801756920
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5358561323505718675}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0.62682825, y: 0, z: 0, w: 0.77915746}
+  m_LocalPosition: {x: -0.14966, y: -4.208, z: -0.14138}
+  m_LocalScale: {x: 87.7642, y: 87.7642, z: 87.7642}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 4590338146842447057}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!33 &3826891763915748896
+MeshFilter:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5358561323505718675}
+  m_Mesh: {fileID: 2506578005322757104, guid: 40cc1d191d89c374da1fe83af1d2ba17, type: 3}
+--- !u!23 &6165116986456121707
+MeshRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5358561323505718675}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 2
+  m_RayTraceProcedural: 0
+  m_RayTracingAccelStructBuildFlagsOverride: 0
+  m_RayTracingAccelStructBuildFlags: 1
+  m_SmallMeshCulling: 1
+  m_ForceMeshLod: -1
+  m_MeshLodSelectionBias: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 2100000, guid: a6e47f6aaa7a43b48a897663e279adf9, type: 2}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 3
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_GlobalIlluminationMeshLod: 0
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_AdditionalVertexStreams: {fileID: 0}
 --- !u!1 &7513797868229347590
 GameObject:
   m_ObjectHideFlags: 0

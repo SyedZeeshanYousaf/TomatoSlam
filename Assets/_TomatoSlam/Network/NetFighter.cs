@@ -31,6 +31,7 @@ namespace TomatoSlam.Net
         [Networked] public NetworkBool ThrowFromCharge { get; set; }
         [Networked] public int Ammo { get; set; }
         [Networked] public NetworkBool NearCrate { get; set; }
+        [Networked] public NetworkBool HasCap { get; set; }
         [Networked] public int StatThrown { get; set; }
         [Networked] public int StatHits { get; set; }
         [Networked] public int StatMisses { get; set; }
@@ -195,6 +196,7 @@ namespace TomatoSlam.Net
             Charge = thrower.Charge;
             Ammo = thrower.Ammo;
             NearCrate = thrower.NearCrate;
+            HasCap = Member.HasCap;
 
             var r = MatchStats.For(Member);
             StatThrown = r.Thrown;
@@ -242,6 +244,7 @@ namespace TomatoSlam.Net
             health.ApplyRemote(Redness, Out);
             motor.SetPuppetGrounded(Grounded);
             thrower.ApplyRemote(Ammo, Charging, Charge, NearCrate);
+            if (Member.Cap != null) Member.Cap.SetWorn(HasCap);
 
             if (ThrowSeq != seenThrowSeq)
             {

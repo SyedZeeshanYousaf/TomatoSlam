@@ -223,10 +223,10 @@ namespace TomatoSlam.Net
 
         // ------------------------------------------------------------------ host events -> RPCs
 
-        void OnTomatoLaunched(TomatoThrower thrower, Vector3 origin, Vector3 velocity)
+        void OnTomatoLaunched(TomatoThrower thrower, Vector3 origin, Vector3 velocity, TeamMember locked)
         {
             var obj = thrower != null ? thrower.GetComponent<NetworkObject>() : null;
-            if (obj != null) RPC_Tomato(obj.Id, origin, velocity);
+            if (obj != null) RPC_Tomato(obj.Id, origin, velocity, IdOf(locked));
         }
 
         void OnBodyHit(RednessHealth victim, Vector3 worldPoint, TeamMember attacker)
@@ -263,12 +263,14 @@ namespace TomatoSlam.Net
 
         /// <summary>Clients: a look-alike tomato flies the same path (splats + sound, no damage).</summary>
         [Rpc(RpcSources.StateAuthority, RpcTargets.Proxies)]
-        public void RPC_Tomato(NetworkId thrower, Vector3 origin, Vector3 velocity)
+        public void RPC_Tomato(NetworkId thrower, Vector3 origin, Vector3 velocity, NetworkId locked)
         {
             var t = Find<TomatoThrower>(thrower);
             if (t == null || t.TomatoPrefab == null) return;
             var tomato = Tomato.Spawn(t.TomatoPrefab, origin, UnityEngine.Random.rotation);
             tomato.Launch(velocity, t.Member, 0f, t.OwnColliders, true);
+            var target = Find<TeamMember>(locked);
+            if (target != null) tomato.HomeOn(target, new Vector3(0f, t.LockHeight, 0f));   // fly the same locked path
             t.PlayThrowSound();
         }
 

@@ -75,13 +75,21 @@ namespace TomatoSlam
 
         void Awake() => Instance = this;
 
+        /// <summary>Settings > Vibration: the phone buzzes when a tomato hits MY fighter.</summary>
+        void BuzzWhenIAmHit(RednessHealth victim, TeamMember attacker)
+        {
+            if (victim != null && LocalPlayer != null && victim.gameObject == LocalPlayer.gameObject) Haptics.Buzz();
+        }
+
         void OnDestroy()
         {
+            RednessHealth.AnyHit -= BuzzWhenIAmHit;
             if (Instance == this) Instance = null;
         }
 
         void Start()
         {
+            RednessHealth.AnyHit += BuzzWhenIAmHit;
             cam = FindFirstObjectByType<OverShoulderCamera>();
             MatchStats.Reset();
 
@@ -259,6 +267,7 @@ namespace TomatoSlam
                 }
 
                 SetControls(false);
+                CapKeeper.SaveTopScorer(fighters);   // top scorer so far wears the red cap from the next round
                 LastRoundWinner = DecideRoundWinner();
                 if (LastRoundWinner == Team.Blue) blueWins++;
                 else if (LastRoundWinner == Team.Yellow) yellowWins++;
@@ -293,6 +302,7 @@ namespace TomatoSlam
 
         void ResetRound()
         {
+            CapKeeper.Apply(fighters);   // last match's top scorer wears the red cap
             SplatFX.ClearAll();
             if (GroundPaint.Instance != null && !GroundPaint.Instance.KeepBetweenRounds) GroundPaint.Instance.Clear();
 

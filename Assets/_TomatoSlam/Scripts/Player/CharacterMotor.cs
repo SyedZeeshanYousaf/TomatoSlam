@@ -11,8 +11,8 @@ namespace TomatoSlam
     public class CharacterMotor : MonoBehaviour
     {
         [Header("Speed")]
-        [SerializeField] float walkSpeed = 4.6f;
-        [SerializeField] float sprintSpeed = 7f;
+        [SerializeField] float walkSpeed = 3.45f;
+        [SerializeField] float sprintSpeed = 5.25f;
         [Tooltip("How fast you reach full speed. High = snappy Roblox-style starts.")]
         [SerializeField] float acceleration = 30f;
         [Tooltip("How fast you stop. High = no sliding when you let go of the keys.")]
@@ -81,7 +81,9 @@ namespace TomatoSlam
 
             Vector3 move = MoveInput;
             move.y = 0f;
-            Vector3 desired = Vector3.ClampMagnitude(move, 1f) * ((Sprint ? sprintSpeed : walkSpeed) * SpeedMultiplier * WadeMultiplier);
+            var tune = TomatoFlood.Tuning;   // the difficulty's speeds (Arena > TomatoFlood > Levels), else this prefab's
+            float walk = tune != null ? tune.walkSpeed : walkSpeed, sprint = tune != null ? tune.runSpeed : sprintSpeed;
+            Vector3 desired = Vector3.ClampMagnitude(move, 1f) * ((Sprint ? sprint : walk) * SpeedMultiplier * WadeMultiplier);
             float rate = desired.sqrMagnitude >= planarVelocity.sqrMagnitude ? acceleration : deceleration;
             planarVelocity = Vector3.MoveTowards(planarVelocity, desired, rate * Time.deltaTime);
 

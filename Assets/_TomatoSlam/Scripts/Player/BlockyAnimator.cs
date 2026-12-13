@@ -31,9 +31,9 @@ namespace TomatoSlam
         [Tooltip("Limb swing (degrees) when sprinting.")]
         [SerializeField] float runSwing = 60f;
         [Tooltip("Walking speed (m/s). Match CharacterMotor's Walk Speed.")]
-        [SerializeField] float walkSpeed = 4.6f;
+        [SerializeField] float walkSpeed = 3.45f;
         [Tooltip("Sprinting speed (m/s). Match CharacterMotor's Sprint Speed.")]
-        [SerializeField] float runSpeed = 7f;
+        [SerializeField] float runSpeed = 5.25f;
         [Tooltip("Hip to sole (m). Sets the stride length, so the feet don't slide.")]
         [SerializeField] float legLength = 0.8f;
         [SerializeField] float runLean = 8f;
@@ -160,8 +160,10 @@ namespace TomatoSlam
             if (moving)
             {
                 // Walk swing up to walking speed, growing to the run swing when sprinting.
-                targetAmp = Mathf.Lerp(walkSwing, runSwing, Mathf.InverseLerp(walkSpeed, runSpeed, speed));
-                if (speed < walkSpeed) targetAmp *= Mathf.Lerp(0.6f, 1f, speed / walkSpeed);   // smaller steps when just starting
+                var tune = TomatoFlood.Tuning;
+                float walkS = tune != null ? tune.walkSpeed : walkSpeed, runS = tune != null ? tune.runSpeed : runSpeed;
+                targetAmp = Mathf.Lerp(walkSwing, runSwing, Mathf.InverseLerp(walkS, runS, speed));
+                if (speed < walkS) targetAmp *= Mathf.Lerp(0.6f, 1f, speed / walkS);   // smaller steps when just starting
             }
             amplitude = Mathf.MoveTowards(amplitude, targetAmp, 600f * dt);
             swingAmount = Mathf.Clamp01(amplitude / Mathf.Max(1f, runSwing));

@@ -28,7 +28,22 @@ namespace TomatoSlam
             public float depthPerMiss;
             [Tooltip("Speed multiplier when standing in juice at max depth (1 = no slowdown).")]
             [Range(0.1f, 1f)] public float slowestSpeed;
+
+            [Header("Fighters (every player and bot)")]
+            [Tooltip("Walking speed (m/s). 0 = use the fighter prefab's own speed.")]
+            public float walkSpeed;
+            [Tooltip("Running / sprinting speed (m/s).")]
+            public float runSpeed;
+            [Tooltip("Chance a throw with an enemy on the crosshair hits (human players). 0.75 = 3 out of 4.")]
+            [Range(0f, 1f)] public float crosshairHitChance;
+            [Tooltip("Tomatoes every fighter starts each round with, and the most they can carry (carts refill up to this).")]
+            public int startTomatoes;
+            [Tooltip("Tomatoes a tomato cart gives each time (stand at a cart for the restock time).")]
+            public int refillTomatoes;
         }
+
+        /// <summary>The active difficulty's fighter tuning, or null when there's no flood/level set up (use the prefab values).</summary>
+        public static Level Tuning => Instance != null && Instance.Current.walkSpeed > 0f ? Instance.Current : null;
 
         public static TomatoFlood Instance { get; private set; }
 
@@ -38,11 +53,24 @@ namespace TomatoSlam
         [SerializeField] Difficulty difficulty = Difficulty.Normal;
         [SerializeField] Level[] levels =
         {
-            new Level { name = "Easy",    reddenSeconds = 60f, maxDepth = 0.10f, riseSeconds = 90f, depthPerMiss = 0.0015f, slowestSpeed = 0.85f },
-            new Level { name = "Normal",  reddenSeconds = 40f, maxDepth = 0.22f, riseSeconds = 90f, depthPerMiss = 0.0025f, slowestSpeed = 0.65f },
-            new Level { name = "Hard",    reddenSeconds = 30f, maxDepth = 0.34f, riseSeconds = 70f, depthPerMiss = 0.0035f, slowestSpeed = 0.45f },
-            new Level { name = "Extreme", reddenSeconds = 20f, maxDepth = 0.44f, riseSeconds = 50f, depthPerMiss = 0.0050f, slowestSpeed = 0.30f },
+            new Level { name = "Easy",    reddenSeconds = 60f, maxDepth = 0.10f, riseSeconds = 90f, depthPerMiss = 0.0015f, slowestSpeed = 0.85f, walkSpeed = 3.45f, runSpeed = 5.25f, crosshairHitChance = 0.75f, startTomatoes = 25, refillTomatoes = 5 },
+            new Level { name = "Normal",  reddenSeconds = 40f, maxDepth = 0.22f, riseSeconds = 90f, depthPerMiss = 0.0025f, slowestSpeed = 0.65f, walkSpeed = 3.55f, runSpeed = 5.35f, crosshairHitChance = 0.60f, startTomatoes = 50, refillTomatoes = 10 },
+            new Level { name = "Hard",    reddenSeconds = 30f, maxDepth = 0.34f, riseSeconds = 70f, depthPerMiss = 0.0035f, slowestSpeed = 0.45f, walkSpeed = 3.65f, runSpeed = 5.45f, crosshairHitChance = 0.45f, startTomatoes = 75, refillTomatoes = 15 },
+            new Level { name = "Extreme", reddenSeconds = 20f, maxDepth = 0.44f, riseSeconds = 50f, depthPerMiss = 0.0050f, slowestSpeed = 0.30f, walkSpeed = 3.75f, runSpeed = 5.55f, crosshairHitChance = 0.30f, startTomatoes = 100, refillTomatoes = 25 },
         };
+
+#if UNITY_EDITOR
+        /// <summary>Fills the saved scene's levels with the speed / accuracy table (PhoneBridge "difficulty-tuning").</summary>
+        public bool FillFighterTuningInEditor()
+        {
+            float[] walk = { 3.45f, 3.55f, 3.65f, 3.75f }, run = { 5.25f, 5.35f, 5.45f, 5.55f }, hit = { 0.75f, 0.60f, 0.45f, 0.30f };
+            int[] start = { 25, 50, 75, 100 }, refill = { 5, 10, 15, 25 };
+            if (levels == null || levels.Length < 4) return false;
+            for (int i = 0; i < 4; i++) { levels[i].walkSpeed = walk[i]; levels[i].runSpeed = run[i]; levels[i].crosshairHitChance = hit[i]; levels[i].startTomatoes = start[i]; levels[i].refillTomatoes = refill[i]; }
+            UnityEditor.EditorUtility.SetDirty(this);
+            return true;
+        }
+#endif
 
         [Tooltip("Hard limit for every level: the juice never rises above the fighters' knees (m).")]
         [SerializeField] float kneeHeight = 0.44f;

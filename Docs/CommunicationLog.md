@@ -381,3 +381,79 @@
 ## 2026-12-13 — Unity freeze fix, stop, and commit
 **User:** test by yourself / check my unity and test latest apk / stop everything / commit with message "throw tomatoes with right scrren tap tap"
 **Claude:** Found Unity froze because PhoneBridge.Run read adb's output to the end before its timeout (adb's background server keeps the pipe open). Fixed: output is read in the background with a time limit (45 s, install 240 s). BlueStacks' adb may also block the phone port. User said stop: removed the queued install request. Then committed the right-side tap-to-throw work and the PhoneBridge fix to `zeeshan`.
+
+## 2026-12-13 — Slower gameplay + 100% hits on the crosshair
+**User:** players say gameplay is very fast; make fire on enemy 100% accurate if they're on the crosshair, and slow player speed to 50% so they can stop and focus on each other
+**Claude:** Speed: CharacterMotor walk 4.6→2.3, sprint 7→3.5 on Fighter + NetFighter (BlockyAnimator walk/run matched so feet don't slide; code defaults too). Accuracy: TomatoThrower "Crosshair lock" (human players only): if the crosshair point is on/within 0.7 m of a living enemy, the throw aims at their chest (1.1 m) and the tomato homes on them (Tomato.HomeOn: steers 90 m/s², straight in for the last 2.5 m) so it always hits; stops if the target is already out. Online: NetBridge.TomatoLaunched/RPC_Tomato now carry the locked target so other screens fly the same path. Compiled with no errors.
+
+## 2026-12-13 — Speed up 0.25
+**User:** can you increase the speed to 0.25 more
+**Claude:** Raised movement from 50% to 75% of the original: walk 3.45 m/s, sprint 5.25 m/s (Fighter + NetFighter, BlockyAnimator matched, code defaults).
+
+## 2026-12-13 — Crosshair accuracy 75%
+**User:** now i want reduce accuracy of hit to 75 %
+**Claude:** TomatoThrower got `lockHitChance` (0.75) and `lockMissDistance` (1.3 m): with an enemy on the crosshair, 3 of 4 throws lock on and hit; the other 1 of 4 flies 1.3 m past their left/right side with no lock. Decided on the host, so online screens match.
+
+## 2026-12-13 — Speed + accuracy per difficulty
+**User:** current setup = Easy; Normal: less accuracy, walk 3.55 / run 5.35; Hard: even less, 3.65 / 5.45; Extreme: least, 3.75 / 5.55
+**Claude:** Added walkSpeed, runSpeed and crosshairHitChance to each difficulty Level on the Arena's TomatoFlood (same table as the flood depth, editable in the Inspector). Values: Easy 3.45/5.25/75%, Normal 3.55/5.35/60%, Hard 3.65/5.45/45%, Extreme 3.75/5.55/30%. CharacterMotor, BlockyAnimator and TomatoThrower read the active difficulty (`TomatoFlood.Tuning`; online = host's difficulty); prefab values are the fallback. Lobby difficulty text now shows the aim %. PhoneBridge `difficulty-tuning` filled the saved scene.
+
+## 2026-12-13 — Hit jerk
+**User:** a little jerk back, pivot rotating back at the character's centre point, when a tomato hits a character
+**Claude:** BlockyAnimator "Hit jerk": on every hit the whole body root (Visual) rocks back 14° around a pivot 1 m up (the centre), away from where the tomato landed: 0.07 s snap, then springs upright with a small wobble (~1 s). Not applied once the fighter is out (the fall animation takes over). RednessHealth got a `HitAt(worldPoint)` event (host + online clients) and exposes VisualRoot. All values editable in the Inspector (Hit Jerk section). The existing torso hit tilt is kept.
+
+## 2026-12-13 — Revert hit jerk
+**User:** no revert this jerk i want only hit effect
+**Claude:** Removed the whole-body hit jerk (BlockyAnimator jerk code, RednessHealth HitAt/VisualRoot) — both files are back to before it (BlockyAnimator keeps only the difficulty speed changes). The normal hit effect stays: splat, body splat, red tint and the small torso tilt.
+
+## 2026-12-13 — Red cap for the top scorer
+**User:** a red cap worn by the leaderboard's top scorer; a tomato on the cap reduces more health (only the cap, body hits stay the same); calculate points each match to decide the cap wearer for the next match
+**Claude:** Points = the leaderboard score (splats x 10 + outs x 50; ties: more outs, then more splats). At match over `CapKeeper.SaveTopScorer` saves the top scorer's name (PlayerPrefs, host/offline); every round start `CapKeeper.Apply` puts the cap on the fighter with that name. New `RedCap.cs`: blocky red cap (crown + button + brim, `Art/Materials/RedCap.mat`) on the Head bone of Fighter + NetFighter (sized from the head mesh; off unless worn), plus `Prefabs/Red Cap.prefab`. A tomato hitting the cap's collider reddens the wearer x2 (Damage Multiplier); body hits unchanged. Crosshair lock aims at the cap when the crosshair is on it. Online: NetFighter `HasCap` networked so everyone sees it. PhoneBridge `red-cap` built it.
+
+## 2026-12-13 — Red P-cap + cap from the next round
+**User:** update the red cap prefab with a red P cap; I played one match and in the next round my top scorer didn't wear the cap
+**Claude:** The cap was only awarded at match over, and the match hadn't finished (no "[Red Cap]" log line). Now `CapKeeper.SaveTopScorer` runs at the end of EVERY round, so the top scorer so far wears the cap from the next round (and carries into the next match). Rebuilt the cap as a P-cap (baseball cap): rounded crown, top button and curved front peak — generated meshes saved in `Art/Meshes/RedPCap_Crown/Button/Brim.asset`, same RedCap.mat; on Fighter + NetFighter Head and `Prefabs/Red Cap.prefab`.
+
+## 2026-12-13 — Use the user's cap.fbx
+**User:** I added a cap at Art/Models — please use it
+**Claude:** cap.fbx (mesh "LOW", built in cm with x100 scale, peak toward -Z, plus a Camera node; its textures diffuse/spec/normal .png weren't included). Importer set to no cameras/lights/materials. RedCap builder now fits cap.fbx when present: crown width = head width x 1.12 (scale 0.0288), turned 180° so the peak faces forward, sat on the head top, red RedCap.mat, hit box sized to it (0.41 x 0.37 x 0.72 m). Applied to Fighter + NetFighter Head and Prefabs/Red Cap.prefab. The generated P-cap is only a fallback if cap.fbx is missing.
+
+## 2026-12-13 — Save the cap position/scale
+**User:** (screenshots of Cap Model and LOW tuned in Play mode) please set its position and also scale
+**Claude:** Saved the user's LOW values — position (-0.14966, -4.208, -0.14138), rotation X -77.633, scale 87.7642 — into Fighter, NetFighter and Prefabs/Red Cap.prefab (PhoneBridge `cap-low`), and re-sized the cap hit box to it (0.40 x 0.36 x 0.67 m).
+
+## 2026-12-13 — Starting tomatoes per difficulty
+**User:** change the first tomatoes given to 25 in easy, 50 in normal, 75 in hard and 100 in extreme
+**Claude:** Added `startTomatoes` to each difficulty Level on the Arena's TomatoFlood (Easy 25, Normal 50, Hard 75, Extreme 100). TomatoThrower.Refill (every round start) uses it; shop-bought tomatoes still add on top in round 1; carts still refill up to 100. Saved in Arena.
+
+## 2026-12-13 — Settings panel (music / sound / vibration)
+**User:** a settings panel where the player can turn music, sound, and vibration (when tomatoes hit their character) on/off
+**Claude:** New `SettingsPanel.cs` (Lobby): gear button (top right, under LOG IN / SIGN UP) opens a SETTINGS board with MUSIC / SOUND / VIBRATION ON/OFF toggles (green = on, grey = off) and DONE; saved in GameLobby as real objects (PhoneBridge `settings-panel`). GameSettings got MusicOn / SoundOn / VibrateOn (saved, all on by default). Music: MusicPlayer volume 0 when off. Sound: UISfx, splats (SplashAudio), throw swish and loading bubbling silent when off. Vibration: new `Haptics.Buzz` (Android 70 ms, iOS Handheld.Vibrate) when a tomato hits the local player (MatchManager listens to RednessHealth.AnyHit; online too).
+
+## 2026-12-13 — RED CAP WINNER popup
+**User:** a cap-winner popup after the leaderboard shows the top player: character name, the red cap image flying onto the character's head (cap sized to the head), then an X button back to the leaderboard — all PNG, not mesh
+**Claude:** Drew 4 PNGs (Art/UI/CapPopup: blocky character bust, red P-cap front view, gold sunburst, X button), imported as sprites. New `CapWinnerPopup.cs` saved in Arena's HUD Canvas (PhoneBridge `cap-popup`): 3 s after FINAL RESULTS it opens over the leaderboard — "RED CAP WINNER!", rotating rays, character, the cap flies in on an arc (spin + shrink, 0.9 s), lands on the head (cap = 1.15x head width) with a squash, name + "N PTS · WEARS THE RED CAP!", then the X pops in; X closes it (leaderboard stays). Winner = `CapKeeper.FindTop` (leaderboard score; works online too).
+
+## 2026-12-13 — Tomato counter 25/25 etc.
+**User:** (screenshot 25/100) it should be 25/25 at the start of Easy, 50/50 Normal, 75/75 Hard, 100/100 Extreme
+**Claude:** TomatoThrower `Capacity` = the difficulty's Start Tomatoes (else Ammo Capacity). It's now the start amount, the HUD maximum (MaxAmmo) and the cart refill limit, so the counter shows 25/25, 50/50, 75/75, 100/100 (shop-bought tomatoes still raise round 1's total above it). Online clients use the host's difficulty.
+
+## 2026-12-13 — Cart refill per difficulty
+**User:** refill in easy 5, normal 10, hard 15, extreme 25
+**Claude:** Added `refillTomatoes` to each difficulty Level (TomatoFlood): Easy 5, Normal 10, Hard 15, Extreme 25. TomatoThrower.RestockAmount uses it; carts still only fill up to the mode's maximum. Saved in Arena.
+
+## 2026-12-14 — Reset email in spam / Firebase template
+**User:** why does forgot-password go to Gmail spam, fix it so it lands in the inbox; give the path and save it (then: "ok" to editing the Firebase console)
+**Claude:** Spam cause: Firebase sends from the shared noreply@tomato-slam.firebaseapp.com with the default text. Opened Firebase console > Authentication > Templates > Password reset and filled sender "Tomato Slam", from "support", subject "Reset your Tomato Slam password" and a friendly message — Save failed: Firebase shows "Email template updates are currently unavailable for this project" (Firebase blocks template edits on this project). Nothing was changed. Working option: Templates > SMTP settings (still available) — send through Gmail SMTP with the user's own Gmail + an App Password (user types the password themselves).
+
+## 2026-12-14 — Gmail SMTP for Firebase emails (in progress)
+**User:** use my browser and then I'll fill it
+**Claude:** In the built-in browser, Firebase > Authentication > Templates > SMTP settings: turned Enable on, filled sender zeeyousaf100@gmail.com, host smtp.gmail.com, port 587, username zeeyousaf100@gmail.com, security STARTTLS (not saved yet). Opened myaccount.google.com/apppasswords in a second tab; Google asks the user to re-enter their password there. The user creates the App Password, pastes it into the SMTP password box and clicks Save.
+
+## 2026-12-14 — Gmail SMTP saved
+**User:** put app name / switch to console / setting updated
+**Claude:** Typed "Tomato Slam" as the App Password name (user created it and pasted it into Firebase themselves). After reloading the Firebase console, SMTP settings show as saved: Enable on, sender zeeyousaf100@gmail.com, smtp.gmail.com:587, STARTTLS. Firebase auth emails (password reset etc.) now go out through the user's Gmail.
+
+## 2026-12-14 — Commit
+**User:** commit these changes to zeeshan with message "improved progesstion and spam email issuse resolved for forget passowrd"
+**Claude:** Committed the slower movement + crosshair lock, difficulty table (speed / accuracy / start + max tomatoes / refill), red cap (cap.fbx, RedCap, CapKeeper), RED CAP WINNER popup, settings panel (music / sound / vibration), hit-jerk revert, PhoneBridge commands and this log. Same exclusions as always (manifest, packages-lock, ProjectSettings.asset, _Recovery, EnemyHighlight.cs.meta line endings).
