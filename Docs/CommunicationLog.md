@@ -236,3 +236,128 @@
 - **Retest after link.xml (04:45):** rebuilt (3.5 min, 0 errors), installed, played a match on the phone. Splats show; the phone's log buffer has no CapsuleCollider error, no other errors, no crash; Unity only logged at startup + cloud save. Fixed.
 - **Tip:** if an install hangs, the phone screen is probably locked. Unlock it.
 - **Still not tested on the phone:** touch controls in detail (joystick/jump/pause/crown) and the end-of-match cash prize panel.
+
+## 2026-12-13 — Committed tonight's work to zeeshan
+- **User:** "commit everything (new scripts, link.xml, UISprites, prefabs) to zeeshan"
+- **Done:** commit `dd9d390` on `zeeshan` (74 files: scenes, scripts, 10 new class files, UISprites, prefabs, Icon_Home.png, link.xml, this log). `zeeshan` is now 2 commits ahead of GitHub (this one + `f15ca4d` from earlier tonight). **Push from GitHub Desktop** (this session can't push to GitHub).
+- **Left out on purpose:** `ProjectSettings/ProjectSettings.asset` and `Assets/_Recovery/` (standing rule); `Packages/manifest.json` + `packages-lock.json` (the laptop's Unity 6000.2 removed the built-in `adaptiveperformance` and `vectorgraphics` modules that 6000.3 uses; committing would turn them off on the home PC); `EnemyHighlight.cs` (only line endings changed, no real edits).
+
+## 2026-12-13 — zeeshan merged into Development
+- **User:** "i pushed code in zeeshan branch now i want to merge my code to devlopment"
+- **Done:** on GitHub, Development had nothing zeeshan lacked (zeeshan 6 commits ahead, no conflicts). Opened PR #1 (zeeshan → Development) listing the 6 commits, and merged it: Development is now at merge commit `3595158` and contains everything on zeeshan.
+- **Next:** Development → main (same way) when you're ready.
+
+## 2026-12-13 — UI overlap on the phone fixed (responsiveness)
+- **User:** "please fix these responsiveness and overlapped issue with my UI" (phone screenshots: TOMATO SLAM sign covering PLAY OFFLINE; YOUR PLAYER board covering TOMATO SHOP)
+- **Cause:** every canvas scaled with "match width/height 0.5". On the phone's 20:9 screen that leaves only ~966 of the 1080 units of height the layout was designed for, so elements squeezed together and overlapped.
+- **Done:** all 9 saved canvases (Arena, GameLobby x2, CharacterCustomization, Loading, MainMenu, Shop, Cash System + Scene Fader prefabs) and `UIFactory.CreateCanvas` now **match height** (1). New `Scripts/UI/CanvasFit.cs` switches screens narrower than 16:9 (tablets, 4:3) to match width so nothing is cut off sideways. It only changes the CanvasScaler setting.
+- **Checked:** rebuilt (0 errors), installed; on the phone the lobby, Customize screen and in-match HUD no longer overlap.
+- **Note:** the status bar / navigation buttons in the screenshots: fullscreen is already on in Player Settings, so those are Android's temporary bars (shown when swiping from the edge or taking a screenshot).
+- **Tip:** if adb shows no device after reconnecting, PhoneBridge `kill-server` then `devices -l` brings it back.
+
+## 2026-12-13 — TOMATO SHOP button in the Lobby
+- **User:** "i want tomato shop in Lobby scene"
+- **Done:**
+  - `LobbyMenu.cs`: TOMATO SHOP button (same look as on Customize: wood pill, tomato icon, slide-in) at the top right under CASH, above SIGN UP / LOG IN; it opens the Shop. Part of "Build Lobby UI" from now on.
+  - Added just that button to the saved GameLobby scene (PhoneBridge `lobby-add-shop`); the rest of the Lobby Canvas and your edits were not touched.
+  - `ShopScene.ReturnTo`: the shop now remembers which scene opened it, so LEAVE SHOP goes back to the Lobby or Customize (it always went to Customize before). Buying a bag still goes straight to the Arena.
+- **Checked:** 0 compile errors; button saved with proper script links + WoodPill.png; rebuilt and installed. On the phone: button shows and fits, opens the shop, LEAVE returns to the lobby.
+
+## 2026-12-13 — Lobby layout from the reference picture
+- **User:** sent a reference: LOG IN / SIGN UP under CASH, TOMATO SHOP inside the PLAYER card.
+- **Done:** LOG IN / SIGN UP is now a blue glossy button with a person icon, top right under CASH (376x80). TOMATO SHOP is an orange glossy button with a tomato icon and a tilted price tag, inside the PLAYER card above CUSTOMIZE; the card grew from 236 to 330. Only those pieces were replaced in the saved GameLobby (PhoneBridge `lobby-layout`); rebuilds use the same layout. Saved scene checked. Not yet seen on the phone (the laptop disconnected during that build).
+
+## 2026-12-13 — Email accounts, "email already registered", FORGOT PASSWORD
+- **User:** "add forget password option in sign in and also check if email exist already then tell email already exist"
+- **Why the change:** accounts used a name turned into a fake address (name@players.tomatoslam.game), so no reset email could ever arrive.
+- **Done:**
+  - Account panel: the first field is now **Email** (email keyboard, 64 chars; object still named NameField). Sign-up needs a real email + 6+ character password.
+  - Sign-up with an email that's already registered (by email or Google) → "This email is already registered. LOG IN, or tap FORGOT PASSWORD." (Firebase's EmailAlreadyInUse.)
+  - **FORGOT PASSWORD?** link under the password field: sends Firebase's reset email to the typed address. Message stays neutral ("If an account uses ..., a reset link is on its way. Check your inbox (and spam).") because Firebase's email enumeration protection doesn't say whether an email is registered.
+  - Old name-only accounts still log in by typing the name; they can't reset by email (the message says so).
+  - The panel remembers the last email used; sign-up no longer overwrites the player name from CUSTOMIZE.
+  - Files: CloudSave.cs, FirebaseCloudBackend.cs, AccountPanel.cs, PhoneBridge `account-email` (updated the saved GameLobby: Email placeholder + ForgotButton).
+- **Checked:** 0 compile errors; saved scene has the Email field and one ForgotButton; APK built (0 errors).
+- **Not yet tested on the phone** (phone not connected). Test: sign up with a new email → works; sign up again with it → "already registered"; FORGOT PASSWORD → reset email arrives.
+
+## 2026-12-13 — Lobby tomato crate raised, made lobby-only
+- **User:** lift the tomato crate behind the PLAYER card a little, as its own lobby object to adjust; chose "y 0 to 0.4 at the same spot".
+- **Found:** that crate wasn't part of the merged street mesh: it was the 2nd TomatoCrate prefab instance in GameLobby, at (3.9, 0, -3.6). Same prefab as the Arena's restock cart.
+- **Done:** unpacked it into a plain lobby-only object **LobbyTomatoCrate** (15 parts, same mesh/material assets) and raised it to y 0.4 → (3.9, 0.4, -3.6). Changing it no longer touches TomatoCrate.prefab or the Arena. The left crate is still a normal prefab instance. (PhoneBridge `lobby-crate` / `lobby-crate force`; the first attempt ran while Unity was in Play mode and wasn't saved, the forced run saved the scene with your own unsaved edits as you asked.)
+
+## 2026-12-13 — Account message fits the panel and is readable
+- **User:** the "If an account uses ..., a reset link is on its way..." message ran outside the panel and was hard to read (gold on brown).
+- **Note:** forgot password works: the reset message appeared for zeeyousaf100@gmail.com.
+- **Done:** MessageText now wraps inside the panel (640x92, between FORGOT PASSWORD? and SIGN UP / LOG IN), shrinks long messages (26 → 18 pt) and has a dark outline. Success messages are bright green, errors light red. Applied to the saved GameLobby (PhoneBridge `account-message`) and to `AccountPanel.cs` for rebuilds. 0 compile errors; saved values checked.
+- **Text change (user's wording):** the forgot-password success message is now "Reset link sent to your email! Check your inbox." (CloudSave.ResetPassword). Compiled, 0 errors.
+
+## 2026-12-13 — Fresnel rim glow on enemies
+- **User:** "please add Fresnel effect when other teams see the other player enemy" (reference: low-poly fighter with a yellow rim glow and a ground ring)
+- **Done:**
+  - New shader `Assets/_TomatoSlam/Shaders/EnemyFresnel.shader` ("TomatoSlam/Enemy Fresnel", URP): draws the fighter again as a slightly bigger additive shell, see-through in the middle and glowing yellow at the edges, pulsing.
+  - Material `Assets/_TomatoSlam/Resources/Materials/EnemyFresnel.mat`: tune Rim Colour, Rim Width, Brightness, Glow Outset, Pulse Speed/Amount in the Inspector.
+  - `EnemyHighlight.cs`: each player's enemies (other team, alive) get the glow as an extra material on their body renderers, next to the existing ring and arrow; removed on death / same team / highlight setting off; re-added if the look changes materials. Teammates and you never glow. (File back to LF line endings.)
+- **Checked:** 0 compile errors, no shader errors; your Editor test: enemies glow, looks good.
+
+## 2026-12-13 — Splash / loading screen fits every phone
+- **User:** "check my splash UI is not responsive" (phone screenshot: LOADING % cut at the bottom, tips missing, flags clipped)
+- **Cause:** the whole splash (background + bar + text + tips) was one picture scaled to FILL the screen. On a 20:9 phone that's ~1.44x, pushing ~270 units off the top and bottom, which cut the text and tips at the bottom.
+- **Done:** two layers. "Art" (background) still FILLS the screen; a new "UI" layer (Bar, LOADING text, TipBoard) is scaled to FIT, so it's never cut on wide phones or tablets. `SplashScreen.cs` (new serialized `ui` field, Build + Update) and the saved Loading.unity (PhoneBridge `splash-split`, kept your positions). 0 compile errors; saved hierarchy checked.
+
+## 2026-12-13 — Uncle Fumy talks (dialogue letter sound)
+- **User:** asked what the letter sound is and for options; previews sent (1 current tick, 2 voice babble, 3 guitar pluck, 4 wooden tock, 5/6 keyboard). Chose **2, funny voice with low pitch**.
+- **Before:** `UISfx.Tick` (1650 Hz sine tick, every 3rd letter, pitch 1.1-1.5).
+- **Done:** `UISfx.Voice(letter, pitch)`: Animal-Crossing-style babble generated in code (5 vowel syllables a/e/i/o/u at a 105 Hz voice, `UISfx.VoiceBasePitch`; made once and reused). `ShopScene.Typewriter` now plays it on every 2nd letter, pitch 0.92-1.12; spaces/punctuation silent. 0 compile errors. Preview: 2b_Fumy_Voice_Low.wav.
+- **Tweak:** deeper/higher → change `VoiceBasePitch` in UISfx.cs; louder/quieter → the 0.5 volume in `UISfx.Voice`.
+
+## 2026-12-13 — Background music suggestions
+**User:** please suggest me low pitch background music
+**Claude:** The game had no music yet (only an empty Audio/Music folder). Made 3 low-pitch, loopable previews: 1 Siesta Plaza (80 bpm guitar), 2 Tomato Tango (96 bpm habanera), 3 Flamenco Night (100 bpm strums + cajón).
+
+## 2026-12-13 — Add Tomato Tango to the game
+**User:** please add 2 tomato tango in my game
+**Claude:** Added `Audio/Music/TomatoTango.wav` (mono, imported as Vorbis, compressed in memory) and new script `Scripts/Core/MusicPlayer.cs`. A "Music Player" object (AudioSource + MusicPlayer, volume 0.35, 1.5 s fade-in) is saved in Loading, GameLobby, CharacterCustomization, Arena and Shop. The first one keeps playing across scenes (DontDestroyOnLoad) and the extra copies remove themselves, so the song never restarts. `MusicPlayer.Master` (0–1) is ready for a future settings slider. PhoneBridge got a `music-player` command.
+
+## 2026-12-13 — Change the loading tomato SFX
+**User:** please change the loading tomato sfx
+**Claude:** The loading screen plays a 3 s stretchy squelch loop (`Resources/Splash/Sfx/loading_stretch.wav`, pitch 0.8→1.3 as the bar fills) and a splat at 100%. Sent the current loop plus 3 low-pitched options to choose from: 1 Bubbling Sauce, 2 Rubber Squeeze, 3 Juicy Plops. Nothing changed in Unity yet.
+
+## 2026-12-13 — Two more bubbling-sauce loading sounds
+**User:** give me two more similar to 2nd bubbling sauce — like tomato sauce
+**Claude:** Made 2 more tomato-sauce bubbling loops: 4 Thick Sauce (fewer, bigger, deeper "blorp" bubbles, slow boil) and 5 Rolling Boil (many small bubbles in swelling waves with an occasional juicy pop). Waiting for the user to pick; nothing changed in Unity yet.
+
+## 2026-12-13 — Loading sound: Thick Sauce
+**User:** slow and thick suace
+**Claude:** Replaced `Resources/Splash/Sfx/loading_stretch.wav` with the Thick Sauce bubbling loop (same file name and GUID, so SplashScreen needs no relinking; only its comment was updated). Pitch still rises 0.8→1.3 as the bar fills; the 100% splat is unchanged.
+
+## 2026-12-13 — Thick Sauce not heard
+**User:** no i want thick sauce sfx play
+**Claude:** The swap had worked, but Thick Sauce was ~97% below 300 Hz (laptop/phone speakers can't play that) and the new Tango music covered it. Remade it louder in the mids (bubble harmonics + wet pop on each burst; 46% above 300 Hz), set it to preload and 2D, raised the loading sound to 0.9, kept the pitch slow (0.85→1.1), and the music now drops to 35% while the bar fills and comes back after (MusicPlayer.Master, reset in SplashScreen.OnDestroy).
+
+## 2026-12-13 — Thick Sauce as a scene object
+**User:** okay use it in loading scene
+**Claude:** The loading sound was made by code at runtime; now it's a real "Loading Sound" child object (AudioSource with the Thick Sauce loop) under the SplashScreen in Loading.unity, linked in SplashScreen's new Sound fields (stretch + splatClip). Code only falls back to Resources if the object is missing. PhoneBridge got `loading-sound`.
+
+## 2026-12-13 — Throw tomato SFX
+**User:** i want to change sfx for throw tomato in gameplay
+**Claude:** Found there is no throw sound today (TomatoThrower.Launch plays nothing; only the hit splats squish_01–05 via Tomato/SplashAudio). Sent 3 low-pitched throw options: 1 Soft Whoosh, 2 Slingshot Thwup, 3 Juicy Swish. Nothing changed in Unity yet.
+
+## 2026-12-13 — Throw sound: Juicy Swish
+**User:** i want to use third one juicy swish
+**Claude:** Added `Audio/SFX/Throw/JuicySwish.wav`. TomatoThrower got a Sound section (throwAudio, throwSound, volume 0.8, pitch variation 0.08) and `PlayThrowSound(charge)` — called in Launch; charged throws are slightly louder/deeper. Fighter.prefab and NetFighter.prefab now have a "Throw Sound" child (3D AudioSource, 3–30 m). NetMatch.RPC_Tomato plays it on other players' screens online. PhoneBridge got `throw-sound`.
+
+## 2026-12-13 — All SFX in Assets
+**User:** please ensure all sfx that is used are in my assert folder?
+**Claude:** Audit: all 29 audio files are inside Assets/_TomatoSlam and every sound linked in scenes/prefabs points to an existing file (0 broken). The only sounds not in Assets were UISfx's 12 code-made sounds (Strum, Fanfare, Tick, CountTick, Pop, Ding, Whoosh, Voice_a/e/i/o/u) — saved them as .wav in `Resources/Audio/UI/` (PhoneBridge `uisfx-export`), and UISfx now plays those files (code synthesis kept only as a backup if a file is missing). Noted: Resources/Splash/Sfx/squish_01–04 and squishpop are unused but still go into the build.
+
+## 2026-12-13 — Tomatoes increasing by themselves?
+**User:** please test my gameplay i think my tomatos are automatically increase
+**Claude:** Read all ammo code: tomatoes only go up from (1) standing within 2.3 m of one of the 6 Arena carts (+25 every 2 s, up to 100, repeats while you stay), (2) the 100 refill at every round start (+ shop stock in round 1), (3) online copy from the host. Spawns are ~3.8 m from the nearest cart, so no refill at spawn. Added an `[AmmoTest]` Console log (Editor/development builds only) that prints the reason every time the local player's tomatoes go up. Waiting for a test round.
+
+## 2026-12-13 — Ammo test result
+**User:** yes i played tell me
+**Claude:** Log showed only 2 increases in the round: 35→60 from the cart at (5.2, 0, -14) (player stood 1.5 m from it for 2 s, at t=39 s), and 44→100 from the round-2 refill. No unexplained increase, so no bug; the cart near the blue side's path refills you just by standing beside it. Offered options (smaller radius / tap to restock / clearer feedback).
+
+## 2026-12-13 — Commit and push to zeeshan
+**User:** now commit the code to zeeshan also push it to zeeshan repo
+**Claude:** Committed 68 files to `zeeshan` (music, loading/throw/UI sounds, splash fit, email accounts, lobby shop, Fresnel glow, AmmoTest log, the user's Shop_EDBD94FF.mat colour tweak). Left out as always: Packages/manifest.json, packages-lock.json, ProjectSettings.asset, Assets/_Recovery, and the line-ending-only EnemyHighlight.cs.meta. Push is blocked from this session (403), so the user pushes with GitHub Desktop.

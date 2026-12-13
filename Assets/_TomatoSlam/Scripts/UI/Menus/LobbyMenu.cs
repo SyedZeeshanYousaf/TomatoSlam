@@ -19,6 +19,7 @@ namespace TomatoSlam
 
         [SerializeField] string arenaScene = "Arena";
         [SerializeField] string customizeScene = "CharacterCustomization";
+        [SerializeField] string shopScene = "Shop";
 
         Text difficultyLabel, difficultyHint, statusText, playerName, playerRank;
         InputField roomField;
@@ -60,6 +61,7 @@ namespace TomatoSlam
             MenuKit.Wire(root, "DifficultyButton", () => StepDifficulty(1));
             MenuKit.Wire(root, "QuitButton", Quit);
             MenuKit.Wire(root, "CustomizeButton", () => SceneFader.Go(customizeScene));
+            MenuKit.Wire(root, "ShopButton", () => { ShopScene.ReturnTo = gameObject.scene.name; SceneFader.Go(shopScene); });
 
             difficultyLabel = MenuKit.Find<Text>(MenuKit.Find(root, "DifficultyButton"), "Label");
             difficultyHint = MenuKit.Find<Text>(root, "DifficultyHint");
@@ -207,8 +209,9 @@ namespace TomatoSlam
             cashIntro.from = new Vector2(0f, 160f);
             cashIntro.delay = 0.35f;
 
+
             // Player card under the fighter
-            var card = MenuKit.Board("PlayerCard", root, new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(-300f, 34f), new Vector2(520f, 236f));
+            var card = MenuKit.Board("PlayerCard", root, new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(-300f, 34f), new Vector2(520f, 330f));
             var cardIntro = card.gameObject.AddComponent<UIIntro>();
             cardIntro.from = new Vector2(600f, 0f);
             cardIntro.delay = 0.25f;
@@ -219,10 +222,46 @@ namespace TomatoSlam
                 new Vector2(10f, -98f), new Vector2(380f, 36f));
             MenuKit.Gloss("CustomizeButton", card, new Vector2(0.5f, 0f), new Vector2(0f, 64f), new Vector2(440f, 86f), MenuKit.Orange,
                 MenuArt.IconHanger, "CUSTOMIZE", null, 36);
+            BuildShopButton(card);
 
         }
 
+        /// <summary>TOMATO SHOP: orange glossy button in the PLAYER card, above CUSTOMIZE, with a little price tag.</summary>
+        static void BuildShopButton(Transform card)
+        {
+            var shop = MenuKit.Gloss("ShopButton", card, new Vector2(0.5f, 0f), new Vector2(0f, 158f), new Vector2(440f, 86f), MenuKit.Orange,
+                MenuArt.IconTomato, "TOMATO SHOP", null, 36);
+            var tag = MenuKit.Icon("PriceTag", shop.transform, MenuArt.IconTicket, new Vector2(1f, 1f), new Vector2(-14f, -4f), 54f);
+            tag.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -35f);
+        }
+
 #if UNITY_EDITOR
+        /// <summary>
+        /// Moves TOMATO SHOP into the saved PLAYER card (above CUSTOMIZE) and makes the card taller for it,
+        /// keeping everything else in the Lobby Canvas as it is.
+        /// </summary>
+        public bool PutShopInPlayerCardInEditor()
+        {
+            Transform canvas = null;
+            foreach (var r in gameObject.scene.GetRootGameObjects()) if (r.name == CanvasName) canvas = r.transform;
+            if (canvas == null) return false;
+            RectTransform card = null;
+            foreach (var t in canvas.GetComponentsInChildren<Transform>(true))
+            {
+                if (t.name == "PlayerCard") card = (RectTransform)t;
+                if (t.name == "ShopButton" && t.parent != null && t.parent.name == "PlayerCard") return false; // already done
+            }
+            if (card == null) return false;
+            foreach (var t in canvas.GetComponentsInChildren<Transform>(true))
+                if (t != null && t.name == "ShopButton") Undo.DestroyObjectImmediate(t.gameObject);
+            Undo.RecordObject(card, "Tomato Shop in Player card");
+            card.sizeDelta = new Vector2(card.sizeDelta.x, card.sizeDelta.y + 94f);
+            BuildShopButton(card);
+            Undo.RegisterCreatedObjectUndo(card.Find("ShopButton").gameObject, "Tomato Shop in Player card");
+            EditorSceneManager.MarkSceneDirty(gameObject.scene);
+            return true;
+        }
+
         /// <summary>Right-click this component: puts the lobby UI into the scene as editable objects.</summary>
         [ContextMenu("Build Lobby UI (Edit Mode)")]
         void BakeInEditor()

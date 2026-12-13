@@ -75,14 +75,19 @@ namespace TomatoSlam
         [Header("Loading screen UI in the scene (filled by 'Build Loading Screen UI')")]
         [SerializeField] RectTransform canvasRect;
         [SerializeField] RectTransform art, bar, fill, tomato, sparks, tipBoard;
+        [Tooltip("Holds the bar, LOADING text and tips. Scaled to FIT the screen (never cut off), while 'Art' (the background) FILLS it.")]
+        [SerializeField] RectTransform ui;
         [SerializeField] Image blackout, sparksImg;
         [SerializeField] Text loadingText, tipText;
         [SerializeField] CanvasGroup barGroup, rootGroup;
         AsyncOperation loading;
 
-        // Tomato SFX: one long, stretchy squelch for the whole bar (pitch rises as it fills), a big splat at 100%.
-        AudioSource stretch;
-        AudioClip splatClip;
+        // Tomato SFX: thick tomato sauce bubbling for the whole bar (pitch rises a little as it fills), a big splat at 100%.
+        // Both live on the "Loading Sound" object in the scene (edit the clips there).
+        [Header("Sound")]
+        [SerializeField] AudioSource stretch;
+        [SerializeField] AudioClip splatClip;
+        void OnDestroy() { MusicPlayer.Master = 1f; }   // music back to full volume after loading
         static AudioClip Sfx(string name) => Resources.Load<AudioClip>("Splash/Sfx/" + name);
         float time, shown, lastFillWidth, tomatoAngle, tipTimer, doneTimer = -1f;
         int tipIndex;
@@ -108,12 +113,14 @@ namespace TomatoSlam
             tipText.text = Tips[tipIndex];
             SetProgress(0f);
 
-            splatClip = Sfx("squishsplat_impact");
-            var clip = Sfx("loading_stretch");
-            if (clip != null)
+            if (splatClip == null) splatClip = Sfx("squishsplat_impact");   // fallback if not set in the scene
+            if (stretch == null)                                                // fallback if the scene object is missing
             {
-                stretch = gameObject.AddComponent<AudioSource>();
-                stretch.clip = clip;
+                var clip = Sfx("loading_stretch");
+                if (clip != null) { stretch = gameObject.AddComponent<AudioSource>(); stretch.clip = clip; }
+            }
+            if (stretch != null && stretch.clip != null)
+            {
                 stretch.loop = true;          // the clip loops seamlessly if loading takes longer
                 stretch.playOnAwake = false;
                 stretch.spatialBlend = 0f;
@@ -171,6 +178,8 @@ namespace TomatoSlam
             barGroup.alpha = 1f;
             float s = Mathf.Max(1920f / ArtW, 1080f / ArtH); // fill the 1920x1080 reference screen
             art.localScale = new Vector3(s, s, 1f);
+            float f = Mathf.Min(1920f / ArtW, 1080f / ArtH); // the UI layer fits it
+            if (ui != null) ui.localScale = new Vector3(f, f, 1f);
             shown = 1f; lastFillWidth = 0f; tomatoAngle = 0f;
             SetProgress(0.45f);
             shown = 0f;
@@ -179,6 +188,45 @@ namespace TomatoSlam
             UnityEditor.EditorUtility.SetDirty(this);
             UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(gameObject.scene);
             Debug.Log("[Loading] Loading screen UI built under 'Loading Canvas'. Move/restyle it freely (keep the names). Save the scene with Ctrl+S.");
+        }
+#endif
+
+#if UNITY_EDITOR
+        /// <summary>
+        /// Saved scene: moves Bar, LOADING text and TipBoard out of "Art" into a new "UI" layer (fits the screen),
+        /// keeping their positions and your edits. Does nothing if the UI layer already exists.
+        /// </summary>
+        /// <summary>Adds a "Loading Sound" object (AudioSource with the Thick Sauce loop) under this object and links it and the splat clip.</summary>
+        public bool AddLoadingSoundInEditor()
+        {
+            var t = transform.Find("Loading Sound");
+            var go = t != null ? t.gameObject : new GameObject("Loading Sound");
+            go.transform.SetParent(transform, false);
+            var src = go.GetComponent<AudioSource>(); if (src == null) src = go.AddComponent<AudioSource>();
+            src.clip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_TomatoSlam/Resources/Splash/Sfx/loading_stretch.wav");
+            src.playOnAwake = false; src.loop = true; src.spatialBlend = 0f; src.volume = 0f; src.ignoreListenerPause = true;
+            var so = new UnityEditor.SerializedObject(this);
+            so.FindProperty("stretch").objectReferenceValue = src;
+            so.FindProperty("splatClip").objectReferenceValue = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_TomatoSlam/Resources/Splash/Sfx/squishsplat_impact.mp3");
+            so.ApplyModifiedPropertiesWithoutUndo();
+            return src.clip != null;
+        }
+
+        public bool SplitUiInEditor()
+        {
+            if (art == null || ui != null) return false;
+            var canvas = art.parent;
+            UnityEditor.Undo.RecordObject(this, "Splash UI layer");
+            var layer = UIFactory.CreateRect("UI", canvas, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(ArtW, ArtH));
+            layer.SetSiblingIndex(art.GetSiblingIndex() + 1);   // above the background, below the Blackout fade
+            layer.localScale = art.localScale;
+            UnityEditor.Undo.RegisterCreatedObjectUndo(layer.gameObject, "Splash UI layer");
+            foreach (var t in new Transform[] { bar, loadingText != null ? loadingText.transform : null, tipBoard })
+                if (t != null && t.parent == art) UnityEditor.Undo.SetTransformParent(t, layer, false, "Splash UI layer");
+            ui = layer;
+            UnityEditor.EditorUtility.SetDirty(this);
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(gameObject.scene);
+            return true;
         }
 #endif
 
@@ -204,8 +252,12 @@ namespace TomatoSlam
                 new Vector2(ArtW, ArtH), bgSprite != null ? Color.white : new Color(0.98f, 0.72f, 0.38f), bgSprite);
             bg.preserveAspect = false;
 
+            // Bar, LOADING text and tips live in their own layer, sized like the artwork but scaled to FIT the screen,
+            // so on wide phones (20:9) or tablets they are never cut off while the background still fills the screen.
+            ui = UIFactory.CreateRect("UI", root, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(ArtW, ArtH));
+
             // Loading bar
-            bar = UIFactory.CreateRect("Bar", art, new Vector2(0f, 1f), new Vector2(0f, 1f), Vector2.zero, new Vector2(ArtW, ArtH));
+            bar = UIFactory.CreateRect("Bar", ui, new Vector2(0f, 1f), new Vector2(0f, 1f), Vector2.zero, new Vector2(ArtW, ArtH));
             barGroup = bar.gameObject.AddComponent<CanvasGroup>();
             Place("Frame", bar, Load("LoadingBarFrame"), FramePos, new Vector2(822f, 152f), new Vector2(0.5f, 0.5f), UIFactory.Cream);
 
@@ -227,10 +279,10 @@ namespace TomatoSlam
                 new Vector2(130f, 150f), sparkSprite != null ? Color.white : new Color(0, 0, 0, 0), sparkSprite);
             sparks = sparksImg.rectTransform;
 
-            loadingText = UIFactory.CreateHeading("Loading", art, "LOADING 0%", 46, UIFactory.Cream, TextAnchor.MiddleCenter,
+            loadingText = UIFactory.CreateHeading("Loading", ui, "LOADING 0%", 46, UIFactory.Cream, TextAnchor.MiddleCenter,
                 new Vector2(0f, 1f), new Vector2(0.5f, 0.5f), new Vector2(ArtW * 0.5f - 40f, -818f), new Vector2(900f, 64f));
             // tip board: dark wooden pill with a tomato and a "TIP" plank, the tip text fades between tips
-            tipBoard = UIFactory.CreateImage("TipBoard", art, new Vector2(0f, 1f), new Vector2(0.5f, 0.5f),
+            tipBoard = UIFactory.CreateImage("TipBoard", ui, new Vector2(0f, 1f), new Vector2(0.5f, 0.5f),
                 new Vector2(ArtW * 0.5f - 40f, -884f), new Vector2(1240f, 76f), Color.white, MenuArt.Get(MenuArt.Pill)).rectTransform;
             UIFactory.CreateImage("TipTomato", tipBoard, new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(44f, 4f),
                 new Vector2(78f, 78f), Color.white, MenuArt.Get(MenuArt.IconTomato));
@@ -275,8 +327,13 @@ namespace TomatoSlam
             // Fit the artwork to the screen (fill, keep aspect).
             Vector2 c = canvasRect.rect.size;
             float zoom = Mathf.Lerp(1.06f, 1f, Mathf.SmoothStep(0f, 1f, time / 1.6f));
-            float s = Mathf.Max(c.x / ArtW, c.y / ArtH) * zoom;
+            float s = Mathf.Max(c.x / ArtW, c.y / ArtH) * zoom;   // background: fill the screen (edges may be cropped)
             art.localScale = new Vector3(s, s, 1f);
+            if (ui != null)
+            {
+                float fit = Mathf.Min(c.x / ArtW, c.y / ArtH);    // bar, LOADING text, tips: always fully on screen
+                ui.localScale = new Vector3(fit, fit, 1f);
+            }
 
             // Fade in, bar rises in
             blackout.color = new Color(0.08f, 0.02f, 0.01f, Mathf.Clamp01(1f - time * 2.5f));
@@ -290,12 +347,13 @@ namespace TomatoSlam
             shown = Mathf.MoveTowards(shown, target, dt * 0.8f);
             SetProgress(shown);
 
-            // Long stretchy squelch: fades in with the bar, stretches higher as it fills, fades out at 100%.
+            // Thick tomato sauce bubbling on a slow boil: fades in with the bar, bubbles a little faster as it fills, fades out at 100%.
             if (stretch != null)
             {
-                float want = shown < 1f ? barIn * 0.425f * UISfx.Volume / 0.7f : 0f;
+                float want = shown < 1f ? barIn * 0.9f * UISfx.Volume / 0.7f : 0f;
                 stretch.volume = Mathf.MoveTowards(stretch.volume, want, dt * (shown < 1f ? 2f : 6f));
-                stretch.pitch = Mathf.Lerp(0.8f, 1.3f, shown);
+                stretch.pitch = Mathf.Lerp(0.85f, 1.1f, shown);   // stays slow and thick
+                MusicPlayer.Master = shown < 1f ? 0.35f : Mathf.MoveTowards(MusicPlayer.Master, 1f, dt);   // music quieter while the sauce bubbles
                 if (shown >= 1f && stretch.volume <= 0f && stretch.isPlaying) stretch.Stop();
             }
 

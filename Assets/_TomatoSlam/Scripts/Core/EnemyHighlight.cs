@@ -5,7 +5,8 @@ namespace TomatoSlam
 {
     /// <summary>
     /// Focus aid: every living enemy (the team opposite to the local player) gets a pulsing yellow
-    /// ring on the ground and a bobbing, spinning yellow arrow above the head.
+    /// ring on the ground, a bobbing, spinning yellow arrow above the head, and a yellow Fresnel rim glow
+    /// around the body (material Resources/Materials/EnemyFresnel.mat, shader TomatoSlam/Enemy Fresnel).
     /// Nothing to set up: it creates itself when the game starts and does nothing outside a match.
     /// Turn it off with EnemyHighlight.Enabled = false (saved in PlayerPrefs).
     /// </summary>
@@ -29,6 +30,43 @@ namespace TomatoSlam
             public Transform Ring;
             public Transform Arrow;
             public float Phase;
+            public Renderer[] Body;     // the fighter's own renderers (not the ring/arrow), which get the Fresnel glow
+        }
+
+        static Material fresnel;
+        static bool fresnelLoaded;
+        static readonly List<Material> matScratch = new List<Material>();
+
+        /// <summary>The Fresnel rim material (a real asset you can tune); null if it's missing.</summary>
+        static Material Fresnel
+        {
+            get
+            {
+                if (!fresnelLoaded)
+                {
+                    fresnelLoaded = true;
+                    fresnel = Resources.Load<Material>("Materials/EnemyFresnel");
+                    if (fresnel == null) Debug.LogWarning("[EnemyHighlight] Resources/Materials/EnemyFresnel.mat is missing: no rim glow.");
+                }
+                return fresnel;
+            }
+        }
+
+        /// <summary>Adds or removes the Fresnel glow as an extra material on the fighter's body renderers.</summary>
+        static void SetGlow(Marker m, bool on)
+        {
+            var glow = Fresnel;
+            if (glow == null || m == null || m.Body == null) return;
+            foreach (var r in m.Body)
+            {
+                if (r == null) continue;
+                r.GetSharedMaterials(matScratch);
+                bool has = matScratch.Contains(glow);
+                if (on == has) continue;
+                if (on) matScratch.Add(glow);
+                else matScratch.RemoveAll(x => x == glow);
+                r.sharedMaterials = matScratch.ToArray();
+            }
         }
 
         readonly Dictionary<TeamMember, Marker> markers = new Dictionary<TeamMember, Marker>();
@@ -96,6 +134,7 @@ namespace TomatoSlam
                 if (!isEnemy)
                 {
                     if (m != null && m.Root != null) m.Root.SetActive(false);
+                    SetGlow(m, false);
                     continue;
                 }
 
@@ -108,6 +147,7 @@ namespace TomatoSlam
                 }
 
                 if (!m.Root.activeSelf) m.Root.SetActive(true);
+                SetGlow(m, true);   // (re-adds it if the fighter's look replaced its materials)
 
                 // The ring breathes outward, the arrow bobs and spins.
                 m.Ring.localScale = Vector3.one * (1f + 0.25f * pulse);
@@ -130,13 +170,17 @@ namespace TomatoSlam
         void SetAllVisible(bool visible)
         {
             foreach (var kv in markers)
+            {
                 if (kv.Value.Root != null && kv.Value.Root.activeSelf != visible)
                     kv.Value.Root.SetActive(visible);
+                if (!visible) SetGlow(kv.Value, false);
+            }
         }
 
         Marker CreateMarker(TeamMember fighter)
         {
             EnsureMeshes();
+            var body = fighter.GetComponentsInChildren<Renderer>(true);   // before the marker parts exist
 
             var root = new GameObject("EnemyMarker");
             root.transform.SetParent(fighter.transform, false);
@@ -146,7 +190,8 @@ namespace TomatoSlam
                 Root = root,
                 Ring = MakePart("Ring", root.transform, ringMesh),
                 Arrow = MakePart("Arrow", root.transform, arrowMesh),
-                Phase = Random.value * 6.28f
+                Phase = Random.value * 6.28f,
+                Body = body
             };
             m.Arrow.localPosition = new Vector3(0f, ArrowHeight, 0f);
             return m;

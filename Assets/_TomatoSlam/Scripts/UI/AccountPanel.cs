@@ -19,7 +19,11 @@ namespace TomatoSlam
         [Tooltip("Firebase Console > Authentication > Sign-in method > Google > Web SDK configuration > Web client ID")]
         [SerializeField] string googleWebClientId = "578423982837-g53op69a01998ebsoi21uuudh0rekuhe.apps.googleusercontent.com";
 
-        Button accountButton, signUpButton, logInButton, logOutButton, closeButton, googleButton;
+        Button accountButton, signUpButton, logInButton, logOutButton, closeButton, googleButton, forgotButton;
+        const string LastEmailKey = "TomatoSlam.LastEmail";
+        // message colours: bright on the brown panel, with a dark outline (see StyleMessage)
+        static readonly Color OkColor = new Color(0.62f, 1f, 0.45f);
+        static readonly Color ErrorColor = new Color(1f, 0.58f, 0.48f);
         GameObject orText;
         Text accountLabel, statusText, messageText;
         InputField nameField, passwordField;
@@ -42,6 +46,7 @@ namespace TomatoSlam
             logInButton.onClick.AddListener(LogIn);
             logOutButton.onClick.AddListener(LogOut);
             if (googleButton != null) googleButton.onClick.AddListener(Google);
+            if (forgotButton != null) forgotButton.onClick.AddListener(ForgotPassword);
             if (!string.IsNullOrEmpty(googleWebClientId)) CloudSave.GoogleWebClientId = googleWebClientId.Trim();
 
             CloudSave.AccountChanged += Refresh;
@@ -60,7 +65,7 @@ namespace TomatoSlam
             passwordField.text = "";
             if (on)
             {
-                if (string.IsNullOrEmpty(nameField.text)) nameField.text = PlayerProfile.SavedName;
+                if (string.IsNullOrEmpty(nameField.text)) nameField.text = PlayerPrefs.GetString(LastEmailKey, "");
                 Refresh();
                 UISfx.Pop();
             }
@@ -71,7 +76,7 @@ namespace TomatoSlam
             if (accountLabel == null) return;
             string account = CloudSave.AccountName;
             bool online = CloudSave.Ready;
-            accountLabel.text = account != null ? account.ToUpperInvariant() : "SIGN UP / LOG IN";
+            accountLabel.text = account != null ? account.ToUpperInvariant() : "LOG IN / SIGN UP";
             statusText.text = !online ? "Offline: account features are unavailable."
                 : account != null ? "Signed in as  " + account + "\nYour progress is saved to this account."
                 : "Playing as a guest.\nSign up to keep your progress on any phone.";
@@ -84,6 +89,7 @@ namespace TomatoSlam
             logOutButton.gameObject.SetActive(signedIn);
             if (orText != null) orText.SetActive(!signedIn);
             if (googleButton != null) googleButton.gameObject.SetActive(!signedIn);
+            if (forgotButton != null) forgotButton.gameObject.SetActive(!signedIn);
             SetInteractable(online && !busy);
         }
 
@@ -93,6 +99,7 @@ namespace TomatoSlam
             logInButton.interactable = on;
             logOutButton.interactable = on;
             if (googleButton != null) googleButton.interactable = on;
+            if (forgotButton != null) forgotButton.interactable = on;
         }
 
         void Google()
@@ -106,7 +113,7 @@ namespace TomatoSlam
                 busy = false;
                 if (ok)
                 {
-                    messageText.color = UIFactory.Saffron;
+                    messageText.color = OkColor;
                     messageText.text = "Signed in with Google!";
                     UISfx.Ding(1.2f);
                 }
@@ -115,9 +122,35 @@ namespace TomatoSlam
             });
         }
 
-        void SignUp() => Run("Creating account...", done => CloudSave.SignUp(nameField.text, passwordField.text, done));
+        // The first field (named "NameField" in the scene) is the EMAIL field.
+        void SignUp() => Run("Creating account...", CloudSave.ValidateSignUp(nameField.text, passwordField.text),
+            done => CloudSave.SignUp(nameField.text, passwordField.text, done));
 
-        void LogIn() => Run("Logging in...", done => CloudSave.LogIn(nameField.text, passwordField.text, done));
+        void LogIn() => Run("Logging in...", CloudSave.ValidateLogIn(nameField.text, passwordField.text),
+            done => CloudSave.LogIn(nameField.text, passwordField.text, done));
+
+        /// <summary>FORGOT PASSWORD?: sends Firebase's reset email to the address typed in the Email field.</summary>
+        void ForgotPassword()
+        {
+            if (busy) return;
+            busy = true;
+            SetInteractable(false);
+            messageText.color = UIFactory.Cream;
+            messageText.text = "Sending reset email...";
+            CloudSave.ResetPassword(nameField.text, (ok, message) =>
+            {
+                busy = false;
+                if (ok)
+                {
+                    PlayerPrefs.SetString(LastEmailKey, nameField.text.Trim());
+                    messageText.color = OkColor;
+                    messageText.text = message;
+                    UISfx.Ding(1.2f);
+                }
+                else ShowError(message);
+                Refresh();
+            });
+        }
 
         void LogOut()
         {
@@ -133,10 +166,9 @@ namespace TomatoSlam
             });
         }
 
-        void Run(string working, System.Action<System.Action<bool, string>> action)
+        void Run(string working, string validationError, System.Action<System.Action<bool, string>> action)
         {
-            string err = CloudSave.Validate(nameField.text, passwordField.text);
-            if (err != null) { ShowError(err); return; }
+            if (validationError != null) { ShowError(validationError); return; }
 
             busy = true;
             SetInteractable(false);
@@ -148,7 +180,8 @@ namespace TomatoSlam
                 passwordField.text = "";
                 if (ok)
                 {
-                    messageText.color = UIFactory.Saffron;
+                    if (nameField.text.Contains("@")) PlayerPrefs.SetString(LastEmailKey, nameField.text.Trim());
+                    messageText.color = OkColor;
                     messageText.text = "Done!";
                     UISfx.Ding(1.2f);
                 }
@@ -159,7 +192,7 @@ namespace TomatoSlam
 
         void ShowError(string text)
         {
-            messageText.color = new Color(1f, 0.55f, 0.45f);
+            messageText.color = ErrorColor;
             messageText.text = text;
             UISfx.Pop();
         }
@@ -183,6 +216,7 @@ namespace TomatoSlam
             logOutButton = Find<Button>(r, "LogOutButton");
             closeButton = Find<Button>(r, "CloseButton");
             googleButton = Find<Button>(r, "GoogleButton");   // optional
+            forgotButton = Find<Button>(r, "ForgotButton");   // optional
             var or = Find<Transform>(r, "OrText");            // optional
             orText = or != null ? or.gameObject : null;
             if (accountButton == null || accountLabel == null || p == null || statusText == null || messageText == null ||
@@ -218,14 +252,38 @@ namespace TomatoSlam
             return null;
         }
 
+        /// <summary>LOG IN / SIGN UP: blue glossy button with a person icon, top right under the cash badge.</summary>
+        static void BuildAccountButton(Transform root)
+        {
+            MenuKit.Gloss("AccountButton", root, new Vector2(1f, 1f), new Vector2(-228f, -186f), new Vector2(376f, 80f),
+                MenuKit.Blue, MenuArt.IconUser, "LOG IN / SIGN UP", null, 30);
+        }
+
+#if UNITY_EDITOR
+        /// <summary>Replaces only the AccountButton with the new look (keeps the rest of the account canvas as it is).</summary>
+        public bool RestyleAccountButtonInEditor()
+        {
+            var canvas = FindCanvas();
+            var old = canvas != null ? Find<Transform>(canvas, "AccountButton") : null;
+            if (old == null) return false;
+            var parent = old.parent;
+            int index = old.GetSiblingIndex();
+            Undo.DestroyObjectImmediate(old.gameObject);
+            BuildAccountButton(parent);
+            var made = parent.Find("AccountButton");
+            made.SetSiblingIndex(index);
+            Undo.RegisterCreatedObjectUndo(made.gameObject, "Restyle Account button");
+            EditorSceneManager.MarkSceneDirty(gameObject.scene);
+            return true;
+        }
+#endif
+
         /// <summary>Creates the default layout (used by the edit-mode builder, or at runtime as a fallback).</summary>
         void Build()
         {
             var root = UIFactory.CreateCanvas(CanvasName, 35).transform;
 
-            // menu button (top right, under the TOMATO SHOP button)
-            UIFactory.CreateButton("AccountButton", root, "SIGN UP / LOG IN", new Vector2(1f, 1f), new Vector2(-230f, -280f),
-                new Vector2(400f, 62f), UIFactory.Azul, null, 24);
+            BuildAccountButton(root);
 
             var p = UIFactory.CreatePanel("AccountPanel", root, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                 Vector2.zero, new Vector2(720f, 780f));
@@ -239,11 +297,12 @@ namespace TomatoSlam
             UIFactory.CreateText("StatusText", t, "", 26, UIFactory.Cream, TextAnchor.MiddleCenter,
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -112f), new Vector2(660f, 70f));
 
-            Field(t, "NameField", "Name", -230f, false);
+            Field(t, "NameField", "Email", -230f, false);   // (kept the object name "NameField" so older scenes still work)
             Field(t, "PasswordField", "Password", -330f, true);
+            BuildForgotButton(t);
 
-            UIFactory.CreateText("MessageText", t, "", 26, UIFactory.Cream, TextAnchor.MiddleCenter,
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f), new Vector2(0f, 310f), new Vector2(660f, 40f));
+            StyleMessage(UIFactory.CreateText("MessageText", t, "", 26, UIFactory.Cream, TextAnchor.MiddleCenter,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f), new Vector2(0f, 310f), new Vector2(660f, 40f)));
 
             UIFactory.CreateButton("SignUpButton", t, "SIGN UP", new Vector2(0.5f, 0f), new Vector2(-165f, 235f),
                 new Vector2(300f, 76f), UIFactory.TomatoRed, null, 32);
@@ -273,9 +332,93 @@ namespace TomatoSlam
             var field = bg.gameObject.AddComponent<InputField>();
             field.textComponent = text;
             field.placeholder = ph;
-            field.characterLimit = password ? 32 : CloudSave.MaxNameLength;
-            field.contentType = password ? InputField.ContentType.Password : InputField.ContentType.Alphanumeric;
+            field.characterLimit = password ? 32 : CloudSave.MaxEmailLength;
+            field.contentType = password ? InputField.ContentType.Password : InputField.ContentType.EmailAddress;
         }
+
+        /// <summary>
+        /// The message line (errors, "reset link sent"...): wraps inside the panel, shrinks long messages to fit,
+        /// and has a dark outline so it reads on the brown panel.
+        /// </summary>
+        static Text StyleMessage(Text t)
+        {
+            var rt = t.rectTransform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = new Vector2(0f, 322f);   // between FORGOT PASSWORD? and the SIGN UP / LOG IN buttons
+            rt.sizeDelta = new Vector2(640f, 92f);
+            t.alignment = TextAnchor.MiddleCenter;
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            t.verticalOverflow = VerticalWrapMode.Truncate;
+            t.fontSize = 26;
+            t.resizeTextForBestFit = true;
+            t.resizeTextMinSize = 18;
+            t.resizeTextMaxSize = 26;
+            t.lineSpacing = 0.95f;
+            var o = t.GetComponent<Outline>();
+            if (o == null) o = t.gameObject.AddComponent<Outline>();
+            o.effectColor = new Color(0.12f, 0.05f, 0.02f, 0.95f);
+            o.effectDistance = new Vector2(2f, -2f);
+            return t;
+        }
+
+#if UNITY_EDITOR
+        /// <summary>Saved scene: applies the message style above to the existing MessageText.</summary>
+        public bool StyleMessageInEditor()
+        {
+            var canvas = FindCanvas();
+            var t = canvas != null ? Find<Text>(canvas, "MessageText") : null;
+            if (t == null) return false;
+            Undo.RecordObject(t, "Message style");
+            Undo.RecordObject(t.rectTransform, "Message style");
+            if (t.GetComponent<Outline>() == null) Undo.AddComponent<Outline>(t.gameObject);
+            StyleMessage(t);
+            EditorSceneManager.MarkSceneDirty(gameObject.scene);
+            return true;
+        }
+#endif
+
+        /// <summary>"FORGOT PASSWORD?" link under the password field (right aligned).</summary>
+        static void BuildForgotButton(Transform panel)
+        {
+            var label = UIFactory.CreateText("ForgotButton", panel, "FORGOT PASSWORD?", 24, UIFactory.Saffron, TextAnchor.MiddleRight,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(110f, -392f), new Vector2(300f, 40f));
+            label.raycastTarget = true;
+            var button = label.gameObject.AddComponent<Button>();
+            button.targetGraphic = label;
+            var colors = button.colors;
+            colors.highlightedColor = new Color(1f, 0.92f, 0.75f);
+            colors.pressedColor = new Color(0.8f, 0.7f, 0.5f);
+            button.colors = colors;
+        }
+
+#if UNITY_EDITOR
+        /// <summary>Saved scene: turns the Name field into the Email field and adds FORGOT PASSWORD? (keeps everything else).</summary>
+        public bool UpdateForEmailInEditor()
+        {
+            var canvas = FindCanvas();
+            if (canvas == null) return false;
+            bool changed = false;
+            var field = Find<InputField>(canvas, "NameField");
+            if (field != null)
+            {
+                Undo.RecordObject(field, "Email field");
+                field.characterLimit = CloudSave.MaxEmailLength;
+                field.contentType = InputField.ContentType.EmailAddress;
+                if (field.placeholder is Text ph) { Undo.RecordObject(ph, "Email field"); ph.text = "Email"; }
+                changed = true;
+            }
+            var panelT = Find<Transform>(canvas, "AccountPanel");
+            if (panelT != null && Find<Transform>(canvas, "ForgotButton") == null)
+            {
+                BuildForgotButton(panelT);
+                Undo.RegisterCreatedObjectUndo(panelT.Find("ForgotButton").gameObject, "Forgot password");
+                changed = true;
+            }
+            if (changed) EditorSceneManager.MarkSceneDirty(gameObject.scene);
+            return changed;
+        }
+#endif
 
 #if UNITY_EDITOR
         /// <summary>Right-click this component: puts the account panel into the scene as editable objects.</summary>

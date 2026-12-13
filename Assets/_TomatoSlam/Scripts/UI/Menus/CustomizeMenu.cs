@@ -49,7 +49,7 @@ namespace TomatoSlam
         void Bind(Transform root)
         {
             MenuKit.Wire(root, "BackButton", Back);
-            MenuKit.Wire(root, "ShopButton", () => { SaveName(); SceneFader.Go(shopScene); });
+            MenuKit.Wire(root, "ShopButton", () => { SaveName(); ShopScene.ReturnTo = gameObject.scene.name; SceneFader.Go(shopScene); });
             var controls = MenuKit.Wire(root, "ControlsButton", CycleControls);
             if (controls != null) controlsLabel = MenuKit.Find<Text>(controls.transform, "Label");
             MenuKit.Wire(root, "RandomButton", RandomLook);

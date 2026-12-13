@@ -37,6 +37,14 @@ namespace TomatoSlam
         [Tooltip("Safety: launch anyway if the animation never reaches its release frame.")]
         [SerializeField] float maxReleaseDelay = 1f;
 
+        [Header("Sound")]
+        [Tooltip("3D AudioSource on the fighter (the \"Throw Sound\" child) that plays the throw.")]
+        [SerializeField] AudioSource throwAudio;
+        [SerializeField] AudioClip throwSound;
+        [SerializeField, Range(0f, 1f)] float throwVolume = 0.8f;
+        [Tooltip("Random pitch +/- this amount so repeated throws don't sound identical.")]
+        [SerializeField, Range(0f, 0.3f)] float throwPitchVariation = 0.08f;
+
         [Header("Redness per hit")]
         [SerializeField] float baseRedness = 0.1f;
         [SerializeField] float fullChargeBonus = 0.08f;
@@ -103,7 +111,9 @@ namespace TomatoSlam
         /// <summary>Client: mirror the host's values for the HUD and animation.</summary>
         public void ApplyRemote(int ammo, bool charging, float charge, bool nearCrate)
         {
+            int before = Ammo;
             Ammo = ammo;
+            if (ammo > before) LogAmmoUp(before, "copied from host (online)");
             IsCharging = charging;
             Charge = charge;
             NearCrate = nearCrate;
@@ -127,6 +137,7 @@ namespace TomatoSlam
                 {
                     int before = Ammo;
                     Ammo = Mathf.Min(ammoCapacity, Ammo + restockAmount);
+                    LogAmmoUp(before, "tomato cart restock (stood at a cart " + restockTime + "s)");
                     LastRestockGiven = Ammo - before;
                     LastRestockTime = Time.time;
                     restockTimer = 0f; // still at the cart? the next batch starts counting right away
@@ -136,6 +147,16 @@ namespace TomatoSlam
             {
                 restockTimer = 0f;
             }
+        }
+
+        /// <summary>Test log: every time the LOCAL player's tomatoes go up, say why (Editor / development builds only).</summary>
+        [System.Diagnostics.Conditional("UNITY_EDITOR"), System.Diagnostics.Conditional("DEVELOPMENT_BUILD")]
+        void LogAmmoUp(int before, string reason)
+        {
+            if (Ammo <= before || member == null || !member.IsHuman) return;
+            var mm = MatchManager.Instance;
+            if (mm != null && mm.LocalPlayer != null && mm.LocalPlayer != member) return;
+            Debug.Log($"[AmmoTest] {member.DisplayName}: {before} -> {Ammo} (+{Ammo - before}) because: {reason}  | round {(mm != null ? mm.Round : 0)}, t={Time.time:0.0}s, pos={transform.position}");
         }
 
         public void BeginCharge()
@@ -207,12 +228,41 @@ namespace TomatoSlam
             Tomato tomato = Tomato.Spawn(tomatoPrefab, origin, UnityEngine.Random.rotation);
             tomato.Launch(velocity, member, baseRedness + fullChargeBonus * Mathf.Clamp01(charge), ownColliders);
             NetBridge.TomatoLaunched?.Invoke(this, origin, velocity);
+            PlayThrowSound(charge);
             Ammo--;
         }
+
+        /// <summary>The juicy swish as the tomato leaves the hand. A fully charged throw is a bit louder and deeper.
+        /// Also called on other players' screens in online matches (NetMatch.RPC_Tomato).</summary>
+        public void PlayThrowSound(float charge = 0.5f)
+        {
+            if (throwSound == null) return;
+            charge = Mathf.Clamp01(charge);
+            float vol = throwVolume * Mathf.Lerp(0.8f, 1f, charge);
+            float pitch = Mathf.Lerp(1.05f, 0.92f, charge) + UnityEngine.Random.Range(-throwPitchVariation, throwPitchVariation);
+            if (throwAudio != null) { throwAudio.pitch = pitch; throwAudio.PlayOneShot(throwSound, vol); }
+            else SplashAudio.Play(new[] { throwSound }, ThrowOrigin, vol, 3f, 30f, throwPitchVariation);
+        }
+
+#if UNITY_EDITOR
+        /// <summary>Adds a "Throw Sound" child AudioSource and links it and the clip (used by the PhoneBridge "throw-sound" command).</summary>
+        public void SetupThrowSoundInEditor(AudioClip clip)
+        {
+            var t = transform.Find("Throw Sound");
+            var go = t != null ? t.gameObject : new GameObject("Throw Sound");
+            go.transform.SetParent(transform, false);
+            go.transform.localPosition = new Vector3(0f, 1.4f, 0f);
+            var src = go.GetComponent<AudioSource>(); if (src == null) src = go.AddComponent<AudioSource>();
+            src.playOnAwake = false; src.loop = false; src.spatialBlend = 1f; src.rolloffMode = AudioRolloffMode.Linear;
+            src.minDistance = 3f; src.maxDistance = 30f; src.dopplerLevel = 0f; src.spread = 30f;
+            throwAudio = src; throwSound = clip;
+        }
+#endif
 
         /// <summary>Back to a full 100 (start of every round).</summary>
         public void Refill()
         {
+            int before = Ammo;
             Ammo = ammoCapacity;
 
             // First round: the local player also gets the tomatoes bought in the shop (and the stock is used up).
@@ -230,6 +280,7 @@ namespace TomatoSlam
             restockTimer = 0f;
             hasPending = false;
             CancelCharge();
+            LogAmmoUp(before, "new round refill" + (matchStartAmmo > 0 ? " + shop stock" : ""));
         }
     }
 }

@@ -3,7 +3,7 @@ using UnityEngine;
 namespace TomatoSlam
 {
     /// <summary>
-    /// Small UI sound effects, synthesized in code (no audio files):
+    /// Small UI sound effects, saved as .wav files in Resources/Audio/UI (first made by code):
     /// a Spanish-guitar strum (Karplus-Strong plucked strings), ticks, a pop, a bell ding,
     /// a soft whoosh and an "¡olé!" fanfare. Played in 2D on a few pooled AudioSources.
     /// </summary>
@@ -22,13 +22,50 @@ namespace TomatoSlam
 
         // ------------------------------------------------------------------ play
 
-        public static void Strum() => Play(strum != null ? strum : (strum = MakeStrum()), 0.9f);
-        public static void Fanfare() => Play(fanfare != null ? fanfare : (fanfare = MakeFanfare()), 1f);
-        public static void Tick(float pitch = 1f) => Play(tick != null ? tick : (tick = MakeTick()), 0.35f, pitch);
-        public static void CountTick() => Play(countTick != null ? countTick : (countTick = MakeCountTick()), 0.18f, Random.Range(0.95f, 1.05f));
-        public static void Pop() => Play(pop != null ? pop : (pop = MakePop()), 0.55f, Random.Range(0.95f, 1.1f));
-        public static void Ding(float pitch = 1f) => Play(ding != null ? ding : (ding = MakeDing()), 0.5f, pitch);
-        public static void Whoosh() => Play(whoosh != null ? whoosh : (whoosh = MakeWhoosh()), 0.45f);
+        public static void Strum() => Play(Get(ref strum, "Strum", MakeStrum), 0.9f);
+        public static void Fanfare() => Play(Get(ref fanfare, "Fanfare", MakeFanfare), 1f);
+        public static void Tick(float pitch = 1f) => Play(Get(ref tick, "Tick", MakeTick), 0.35f, pitch);
+        public static void CountTick() => Play(Get(ref countTick, "CountTick", MakeCountTick), 0.18f, Random.Range(0.95f, 1.05f));
+        public static void Pop() => Play(Get(ref pop, "Pop", MakePop), 0.55f, Random.Range(0.95f, 1.1f));
+        public static void Ding(float pitch = 1f) => Play(Get(ref ding, "Ding", MakeDing), 0.5f, pitch);
+        public static void Whoosh() => Play(Get(ref whoosh, "Whoosh", MakeWhoosh), 0.45f);
+
+        /// <summary>Sound files live in Assets/_TomatoSlam/Resources/Audio/UI (edit or replace them there).
+        /// Only if a file is missing is the sound made in code as a backup.</summary>
+        public const string Folder = "Audio/UI/";
+        static AudioClip Get(ref AudioClip cached, string name, System.Func<AudioClip> make)
+        {
+            if (cached == null) cached = Resources.Load<AudioClip>(Folder + name);
+            if (cached == null) cached = make();
+            return cached;
+        }
+
+        // ---- talking voice (Animal-Crossing style babble), used for Uncle Fumy's typewriter text
+        /// <summary>Base pitch of the talking voice in Hz (lower = deeper). 105 = a low, funny uncle voice.</summary>
+        public const float VoiceBasePitch = 105f;
+        static readonly AudioClip[] voice = new AudioClip[5];
+        // vowel formants (Hz): a, e, i, o, u
+        static readonly Vector2[] VoiceFormants =
+        {
+            new Vector2(730f, 1090f), new Vector2(530f, 1840f), new Vector2(300f, 2200f), new Vector2(570f, 840f), new Vector2(440f, 1020f)
+        };
+
+        /// <summary>A tiny spoken vowel for a letter of the text (consonants map to one of the five vowels). Spaces/punctuation: silent.</summary>
+        public static void Voice(char letter, float pitch = 1f)
+        {
+            int v = VowelIndex(letter);
+            if (v < 0) return;
+            Get(ref voice[v], "Voice_" + "aeiou"[v], () => MakeSyllable(VoiceBasePitch, VoiceFormants[v], "Voice_" + "aeiou"[v]));
+            Play(voice[v], 0.5f, pitch);
+        }
+
+        static int VowelIndex(char ch)
+        {
+            ch = char.ToLowerInvariant(ch);
+            int i = "aeiou".IndexOf(ch);
+            if (i >= 0) return i;
+            return char.IsLetter(ch) ? ch % 5 : -1;
+        }
 
         /// <summary>Play any clip through the UI sound pool (e.g. the loading screen's tomato squishes).</summary>
         public static void PlayClip(AudioClip clip, float volume = 1f, float pitch = 1f) => Play(clip, volume, pitch);
@@ -55,6 +92,41 @@ namespace TomatoSlam
             src.pitch = pitch;
             src.PlayOneShot(clip, volume * Volume);
         }
+
+#if UNITY_EDITOR
+        /// <summary>Saves every UI sound as a .wav in Assets/_TomatoSlam/Resources/Audio/UI (existing files are kept).</summary>
+        public static int ExportWavsInEditor()
+        {
+            string dir = "Assets/_TomatoSlam/Resources/" + Folder;
+            System.IO.Directory.CreateDirectory(dir);
+            var all = new System.Collections.Generic.List<AudioClip>
+            {
+                MakeStrum(), MakeFanfare(), MakeTick(), MakeCountTick(), MakePop(), MakeDing(), MakeWhoosh()
+            };
+            string[] names = { "Strum", "Fanfare", "Tick", "CountTick", "Pop", "Ding", "Whoosh" };
+            for (int i = 0; i < all.Count; i++) all[i].name = names[i];
+            for (int v = 0; v < 5; v++) all.Add(MakeSyllable(VoiceBasePitch, VoiceFormants[v], "Voice_" + "aeiou"[v]));
+            int written = 0;
+            foreach (var c in all)
+            {
+                string path = dir + c.name + ".wav";
+                if (System.IO.File.Exists(path)) continue;
+                var data = new float[c.samples * c.channels]; c.GetData(data, 0);
+                using (var w = new System.IO.BinaryWriter(System.IO.File.Create(path)))
+                {
+                    int bytes = data.Length * 2;
+                    w.Write(System.Text.Encoding.ASCII.GetBytes("RIFF")); w.Write(36 + bytes); w.Write(System.Text.Encoding.ASCII.GetBytes("WAVEfmt "));
+                    w.Write(16); w.Write((short)1); w.Write((short)c.channels); w.Write(c.frequency); w.Write(c.frequency * c.channels * 2);
+                    w.Write((short)(c.channels * 2)); w.Write((short)16); w.Write(System.Text.Encoding.ASCII.GetBytes("data")); w.Write(bytes);
+                    foreach (float f in data) w.Write((short)Mathf.Clamp(Mathf.RoundToInt(f * 32767f), -32768, 32767));
+                }
+                written++;
+                Object.DestroyImmediate(c);
+            }
+            UnityEditor.AssetDatabase.Refresh();
+            return written;
+        }
+#endif
 
         // ------------------------------------------------------------------ synthesis
 
@@ -133,6 +205,35 @@ namespace TomatoSlam
                 buf[i] = Env(t, 0.001f, 0.012f) * Mathf.Sin(2f * Mathf.PI * 1650f * t) * 0.8f;
             }
             return Clip("Tick", buf);
+        }
+
+        /// <summary>One talking syllable: a voice buzz at f0 shaped by two vowel formants, gliding slightly down.</summary>
+        static AudioClip MakeSyllable(float f0, Vector2 formants, string name)
+        {
+            const float dur = 0.07f;
+            var buf = new float[(int)(Rate * dur)];
+            double phase = 0.0;
+            for (int i = 0; i < buf.Length; i++)
+            {
+                float t = i / (float)Rate;
+                float f = f0 * (1f + 0.06f * (1f - t / dur));
+                phase += 2.0 * Mathf.PI * f / Rate;
+                float sample = 0f;
+                for (int h = 1; h <= 25; h++)
+                {
+                    float hf = h * f0;
+                    float w = Formant(hf, formants.x) + Formant(hf, formants.y) + 0.02f;
+                    sample += w * Mathf.Sin((float)(h * phase)) / Mathf.Pow(h, 0.3f);
+                }
+                buf[i] = sample * Env(t, 0.006f, 0.03f);
+            }
+            return Clip(name, buf);
+        }
+
+        static float Formant(float freq, float centre)
+        {
+            float x = (freq - centre) / (90f + centre * 0.08f);
+            return Mathf.Exp(-x * x);
         }
 
         static AudioClip MakeCountTick()

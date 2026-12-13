@@ -86,13 +86,17 @@ namespace TomatoSlam
             });
         }
 
-        // ------------------------------------------------------------------ name + password accounts
+        // ------------------------------------------------------------------ email + password accounts
 
-        // Firebase password accounts need an e-mail address, so the player's name is turned into a private one.
-        // The player only ever types a name. (No real inbox: a forgotten password is reset from the Firebase console.)
-        const string EmailDomain = "@players.tomatoslam.game";
+        // Accounts are made with a real email (so FORGOT PASSWORD can send a reset link).
+        // Accounts from before that used a name, stored as name@players.tomatoslam.game: typing that name still logs in.
+        const string EmailDomain = CloudSave.OldNameDomain;
 
-        static string EmailOf(string name) => name.Trim().ToLowerInvariant() + EmailDomain;
+        static string EmailOf(string emailOrName)
+        {
+            string id = emailOrName.Trim().ToLowerInvariant();
+            return id.Contains("@") ? id : id + EmailDomain;
+        }
 
         public string AccountName
         {
@@ -116,19 +120,33 @@ namespace TomatoSlam
             }
         }
 
-        public void SignUp(string name, string password, Action<bool, string> done)
+        public void SignUp(string email, string password, Action<bool, string> done)
         {
             var user = auth.CurrentUser;
+            // If the email is already registered, Firebase refuses (EmailAlreadyInUse) and ErrorText says so.
             var task = user != null && user.IsAnonymous
-                ? user.LinkWithCredentialAsync(EmailAuthProvider.GetCredential(EmailOf(name), password)) // guest -> account, same player id
-                : auth.CreateUserWithEmailAndPasswordAsync(EmailOf(name), password);
+                ? user.LinkWithCredentialAsync(EmailAuthProvider.GetCredential(EmailOf(email), password)) // guest -> account, same player id
+                : auth.CreateUserWithEmailAndPasswordAsync(EmailOf(email), password);
             task.ContinueWithOnMainThread(t => done(!(t.IsFaulted || t.IsCanceled), ErrorText(t.Exception)));
         }
 
-        public void LogIn(string name, string password, Action<bool, string> done)
+        public void LogIn(string emailOrName, string password, Action<bool, string> done)
         {
-            auth.SignInWithEmailAndPasswordAsync(EmailOf(name), password)
+            auth.SignInWithEmailAndPasswordAsync(EmailOf(emailOrName), password)
                 .ContinueWithOnMainThread(t => done(!(t.IsFaulted || t.IsCanceled), ErrorText(t.Exception)));
+        }
+
+        public void SendPasswordReset(string email, Action<bool, string> done)
+        {
+            auth.SendPasswordResetEmailAsync(EmailOf(email)).ContinueWithOnMainThread(t =>
+            {
+                if (!(t.IsFaulted || t.IsCanceled)) { done(true, null); return; }
+                // with email enumeration protection off, Firebase says when nobody uses the email
+                foreach (var inner in t.Exception.Flatten().InnerExceptions)
+                    if (inner is FirebaseException fe && (AuthError)fe.ErrorCode == AuthError.UserNotFound)
+                    { done(false, "No account uses that email. Check it, or SIGN UP."); return; }
+                done(false, ErrorText(t.Exception));
+            });
         }
 
         public void LogOut(Action<bool> done)
@@ -196,20 +214,23 @@ namespace TomatoSlam
                 {
                     case AuthError.EmailAlreadyInUse:
                     case AuthError.CredentialAlreadyInUse:
-                        return "That name is taken. Try another name, or log in.";
+                        return "This email is already registered. LOG IN, or tap FORGOT PASSWORD.";
                     case AuthError.WeakPassword:
                         return "Password is too weak (at least 6 characters).";
                     case AuthError.WrongPassword:
                     case AuthError.UserNotFound:
                     case AuthError.InvalidCredential:
-                        return "Wrong name or password.";
+                        return "Wrong email or password.";
                     case AuthError.InvalidEmail:
-                        return "Name can use letters, numbers and _ only.";
+                        return "That email address isn't valid.";
                     case AuthError.NetworkRequestFailed:
                         return "No internet connection.";
                     case AuthError.TooManyRequests:
                         return "Too many tries. Wait a minute and try again.";
                 }
+                // newer Firebase projects report every wrong login as INVALID_LOGIN_CREDENTIALS
+                if (fe.Message != null && (fe.Message.Contains("INVALID_LOGIN_CREDENTIALS") || fe.Message.Contains("credential is incorrect")))
+                    return "Wrong email or password.";
                 return "Couldn't finish: " + fe.Message;
             }
             return "Couldn't finish: " + e.Flatten().InnerExceptions[0].Message;

@@ -21,7 +21,9 @@ namespace TomatoSlam
     /// </summary>
     public class ShopScene : MonoBehaviour
     {
-        const string MenuScene = "CharacterCustomization"; // LEAVE goes back to where the shop was opened
+        const string MenuScene = "CharacterCustomization"; // LEAVE goes back here if nobody set ReturnTo
+        /// <summary>The scene LEAVE goes back to (set by the menu that opens the shop: Lobby or Customize).</summary>
+        public static string ReturnTo;
         const string ArenaScene = "Arena";
 
         // Arena street (assigned in Shop.unity): the same merged mesh + palette material the Arena scene uses.
@@ -843,7 +845,7 @@ namespace TomatoSlam
         IEnumerator Exit(bool withBag)
         {
             phase = Phase.Exit;
-            exitScene = withBag ? ArenaScene : MenuScene;
+            exitScene = withBag ? ArenaScene : (string.IsNullOrEmpty(ReturnTo) ? MenuScene : ReturnTo);
             dialogRoot.SetActive(false);
             popup.SetActive(false);
             if (withBag) ShowBag();
@@ -1254,10 +1256,13 @@ namespace TomatoSlam
         IEnumerator Typewriter(string line)
         {
             bodyText.text = "";
+            int spoken = 0;
             for (int i = 1; i <= line.Length; i++)
             {
                 bodyText.text = line.Substring(0, i);
-                if (i % 3 == 0) UISfx.Tick(Random.Range(1.1f, 1.5f));
+                // talking voice: every 2nd letter says a tiny vowel (spaces and punctuation are silent)
+                char ch = line[i - 1];
+                if (char.IsLetter(ch) && spoken++ % 2 == 0) UISfx.Voice(ch, Random.Range(0.92f, 1.12f));
                 yield return CharWait;
             }
             typing = null;

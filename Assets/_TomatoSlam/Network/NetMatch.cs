@@ -269,6 +269,7 @@ namespace TomatoSlam.Net
             if (t == null || t.TomatoPrefab == null) return;
             var tomato = Tomato.Spawn(t.TomatoPrefab, origin, UnityEngine.Random.rotation);
             tomato.Launch(velocity, t.Member, 0f, t.OwnColliders, true);
+            t.PlayThrowSound();
         }
 
         [Rpc(RpcSources.StateAuthority, RpcTargets.Proxies)]

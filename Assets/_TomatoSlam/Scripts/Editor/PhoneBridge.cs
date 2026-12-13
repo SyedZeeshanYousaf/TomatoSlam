@@ -136,6 +136,204 @@ namespace TomatoSlam.EditorTools
                         EditorApplication.delayCall += BuildApkOnce.Run;
                         sb.AppendLine("build started (see Builds/build_report.txt)");
                     }
+                    else if (line == "lobby-layout")   // TOMATO SHOP into the PLAYER card + new LOG IN / SIGN UP button, in the saved GameLobby
+                    {
+                        const string lobby = "Assets/_TomatoSlam/Scenes/GameLobby.unity";
+                        var sc = UnityEngine.SceneManagement.SceneManager.GetSceneByPath(lobby);
+                        if (sc.isLoaded && sc.isDirty) sb.AppendLine("SKIPPED: GameLobby is open with unsaved changes (save it, then run again)");
+                        else
+                        {
+                            bool opened = false;
+                            if (!sc.isLoaded) { sc = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(lobby, UnityEditor.SceneManagement.OpenSceneMode.Additive); opened = true; }
+                            global::TomatoSlam.LobbyMenu menu = null; global::TomatoSlam.AccountPanel account = null;
+                            foreach (var r in sc.GetRootGameObjects())
+                            {
+                                if (menu == null) menu = r.GetComponentInChildren<global::TomatoSlam.LobbyMenu>(true);
+                                if (account == null) account = r.GetComponentInChildren<global::TomatoSlam.AccountPanel>(true);
+                            }
+                            bool shop = menu != null && menu.PutShopInPlayerCardInEditor();
+                            bool acc = account != null && account.RestyleAccountButtonInEditor();
+                            sb.AppendLine("shop in player card: " + shop + " | account button restyled: " + acc);
+                            if (shop || acc) sb.AppendLine("scene saved = " + UnityEditor.SceneManagement.EditorSceneManager.SaveScene(sc));
+                            if (opened) UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true);
+                        }
+                    }
+                    else if (line == "account-email")   // saved GameLobby: Email field + FORGOT PASSWORD? link
+                    {
+                        const string lobby = "Assets/_TomatoSlam/Scenes/GameLobby.unity";
+                        var sc = UnityEngine.SceneManagement.SceneManager.GetSceneByPath(lobby);
+                        if (sc.isLoaded && sc.isDirty) sb.AppendLine("SKIPPED: GameLobby is open with unsaved changes (save it, then run again)");
+                        else
+                        {
+                            bool opened = false;
+                            if (!sc.isLoaded) { sc = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(lobby, UnityEditor.SceneManagement.OpenSceneMode.Additive); opened = true; }
+                            global::TomatoSlam.AccountPanel account = null;
+                            foreach (var r in sc.GetRootGameObjects()) { if (account == null) account = r.GetComponentInChildren<global::TomatoSlam.AccountPanel>(true); }
+                            bool changed = account != null && account.UpdateForEmailInEditor();
+                            sb.AppendLine("account panel updated: " + changed);
+                            if (changed) sb.AppendLine("scene saved = " + UnityEditor.SceneManagement.EditorSceneManager.SaveScene(sc));
+                            if (opened) UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true);
+                        }
+                    }
+                    else if (line == "lobby-crate" || line == "lobby-crate force")   // GameLobby: lobby-only copy of the right tomato crate, raised to y 0.4 ("force" also saves your unsaved scene edits)
+                    {
+                        const string lobby = "Assets/_TomatoSlam/Scenes/GameLobby.unity";
+                        var sc = UnityEngine.SceneManagement.SceneManager.GetSceneByPath(lobby);
+                        if (EditorApplication.isPlayingOrWillChangePlaymode) sb.AppendLine("SKIPPED: Unity is in Play mode");
+                        else if (sc.isLoaded && sc.isDirty && line != "lobby-crate force") sb.AppendLine("SKIPPED: GameLobby is open with unsaved changes (save it, then run again)");
+                        else
+                        {
+                            bool opened = false;
+                            if (!sc.isLoaded) { sc = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(lobby, UnityEditor.SceneManagement.OpenSceneMode.Additive); opened = true; }
+                            GameObject crate = null;
+                            foreach (var r in sc.GetRootGameObjects())
+                            {
+                                var p = r.transform.position;
+                                if ((r.name == "TomatoCrate" || r.name == "LobbyTomatoCrate") && Mathf.Abs(p.x - 3.9f) < 0.05f && Mathf.Abs(p.z + 3.6f) < 0.05f) crate = r;
+                            }
+                            if (crate == null) sb.AppendLine("crate at (3.9, z -3.6) not found");
+                            else
+                            {
+                                if (PrefabUtility.IsPartOfPrefabInstance(crate))
+                                    PrefabUtility.UnpackPrefabInstance(crate, PrefabUnpackMode.OutermostRoot, InteractionMode.AutomatedAction);
+                                crate.name = "LobbyTomatoCrate";
+                                var pos = crate.transform.position;
+                                crate.transform.position = new Vector3(pos.x, 0.4f, pos.z);
+                                sb.AppendLine("LobbyTomatoCrate: unpacked = " + !PrefabUtility.IsPartOfPrefabInstance(crate) + ", position = " + crate.transform.position.ToString("F2"));
+                                sb.AppendLine("scene saved = " + UnityEditor.SceneManagement.EditorSceneManager.SaveScene(sc));
+                            }
+                            if (opened) UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true);
+                        }
+                    }
+                    else if (line == "account-message" || line == "account-message force")   // saved GameLobby: wrap + outline the account message
+                    {
+                        const string lobby = "Assets/_TomatoSlam/Scenes/GameLobby.unity";
+                        var sc = UnityEngine.SceneManagement.SceneManager.GetSceneByPath(lobby);
+                        if (EditorApplication.isPlayingOrWillChangePlaymode) sb.AppendLine("SKIPPED: Unity is in Play mode");
+                        else if (sc.isLoaded && sc.isDirty && line != "account-message force") sb.AppendLine("SKIPPED: GameLobby is open with unsaved changes (save it, then run again)");
+                        else
+                        {
+                            bool opened = false;
+                            if (!sc.isLoaded) { sc = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(lobby, UnityEditor.SceneManagement.OpenSceneMode.Additive); opened = true; }
+                            global::TomatoSlam.AccountPanel account = null;
+                            foreach (var r in sc.GetRootGameObjects()) { if (account == null) account = r.GetComponentInChildren<global::TomatoSlam.AccountPanel>(true); }
+                            bool done = account != null && account.StyleMessageInEditor();
+                            sb.AppendLine("message styled: " + done);
+                            if (done) sb.AppendLine("scene saved = " + UnityEditor.SceneManagement.EditorSceneManager.SaveScene(sc));
+                            if (opened) UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true);
+                        }
+                    }
+                    else if (line == "fresnel-mat")   // creates Resources/Materials/EnemyFresnel.mat from the TomatoSlam/Enemy Fresnel shader
+                    {
+                        const string path = "Assets/_TomatoSlam/Resources/Materials/EnemyFresnel.mat";
+                        var sh = Shader.Find("TomatoSlam/Enemy Fresnel");
+                        if (sh == null) sb.AppendLine("shader TomatoSlam/Enemy Fresnel not found (not imported yet?)");
+                        else if (AssetDatabase.LoadAssetAtPath<Material>(path) != null) sb.AppendLine("already exists: " + path + " | shader errors: " + ShaderUtil.ShaderHasError(sh));
+                        else
+                        {
+                            Directory.CreateDirectory("Assets/_TomatoSlam/Resources/Materials");
+                            AssetDatabase.CreateAsset(new Material(sh) { name = "EnemyFresnel" }, path);
+                            AssetDatabase.SaveAssets();
+                            sb.AppendLine("created " + path + " | shader errors: " + ShaderUtil.ShaderHasError(sh));
+                        }
+                    }
+                    else if (line == "loading-sound" || line == "loading-sound force")   // Loading scene: "Loading Sound" object with the Thick Sauce loop
+                    {
+                        const string path = "Assets/_TomatoSlam/Scenes/Loading.unity";
+                        var sc = UnityEngine.SceneManagement.SceneManager.GetSceneByPath(path);
+                        if (EditorApplication.isPlayingOrWillChangePlaymode) sb.AppendLine("SKIPPED: Unity is in Play mode");
+                        else if (sc.isLoaded && sc.isDirty && line != "loading-sound force") sb.AppendLine("SKIPPED: Loading is open with unsaved changes (save it, then run again)");
+                        else
+                        {
+                            bool opened = false;
+                            if (!sc.isLoaded) { sc = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(path, UnityEditor.SceneManagement.OpenSceneMode.Additive); opened = true; }
+                            global::TomatoSlam.SplashScreen splash = null;
+                            foreach (var r in sc.GetRootGameObjects()) { if (splash == null) splash = r.GetComponentInChildren<global::TomatoSlam.SplashScreen>(true); }
+                            bool done = splash != null && splash.AddLoadingSoundInEditor();
+                            sb.AppendLine("loading sound added: " + done);
+                            if (done) { UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(sc); sb.AppendLine("scene saved = " + UnityEditor.SceneManagement.EditorSceneManager.SaveScene(sc)); }
+                            if (opened) UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true);
+                        }
+                    }
+                    else if (line == "throw-sound")   // Fighter + NetFighter prefabs: "Throw Sound" AudioSource with the Juicy Swish clip
+                    {
+                        const string clipPath = "Assets/_TomatoSlam/Audio/SFX/Throw/JuicySwish.wav";
+                        var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(clipPath);
+                        if (clip == null) sb.AppendLine("clip not found: " + clipPath);
+                        else if (EditorApplication.isPlayingOrWillChangePlaymode) sb.AppendLine("SKIPPED: Unity is in Play mode");
+                        else foreach (var pp in new[] { "Assets/_TomatoSlam/Prefabs/Fighter.prefab", "Assets/_TomatoSlam/Network/Resources/NetFighter.prefab" })
+                        {
+                            var rootGo = PrefabUtility.LoadPrefabContents(pp);
+                            var thr = rootGo.GetComponentInChildren<global::TomatoSlam.TomatoThrower>(true);
+                            if (thr == null) sb.AppendLine(pp + ": no TomatoThrower");
+                            else { thr.SetupThrowSoundInEditor(clip); PrefabUtility.SaveAsPrefabAsset(rootGo, pp); sb.AppendLine(pp + ": throw sound added"); }
+                            PrefabUtility.UnloadPrefabContents(rootGo);
+                        }
+                    }
+                    else if (line == "uisfx-export")   // saves the code-made UI sounds as .wav files in Resources/Audio/UI
+                    {
+                        sb.AppendLine("wav files written: " + global::TomatoSlam.UISfx.ExportWavsInEditor());
+                    }
+                    else if (line == "splash-split" || line == "splash-split force")   // Loading scene: bar/text/tips into a fit-to-screen UI layer
+                    {
+                        const string path = "Assets/_TomatoSlam/Scenes/Loading.unity";
+                        var sc = UnityEngine.SceneManagement.SceneManager.GetSceneByPath(path);
+                        if (EditorApplication.isPlayingOrWillChangePlaymode) sb.AppendLine("SKIPPED: Unity is in Play mode");
+                        else if (sc.isLoaded && sc.isDirty && line != "splash-split force") sb.AppendLine("SKIPPED: Loading is open with unsaved changes (save it, then run again)");
+                        else
+                        {
+                            bool opened = false;
+                            if (!sc.isLoaded) { sc = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(path, UnityEditor.SceneManagement.OpenSceneMode.Additive); opened = true; }
+                            global::TomatoSlam.SplashScreen splash = null;
+                            foreach (var r in sc.GetRootGameObjects()) { if (splash == null) splash = r.GetComponentInChildren<global::TomatoSlam.SplashScreen>(true); }
+                            bool done = splash != null && splash.SplitUiInEditor();
+                            sb.AppendLine("splash UI layer added: " + done);
+                            if (done) sb.AppendLine("scene saved = " + UnityEditor.SceneManagement.EditorSceneManager.SaveScene(sc));
+                            if (opened) UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true);
+                        }
+                    }
+                    else if (line == "music-player" || line == "music-player force")   // adds a "Music Player" object (Tomato Tango) to every game scene
+                    {
+                        const string clipPath = "Assets/_TomatoSlam/Audio/Music/TomatoTango.wav";
+                        var imp = AssetImporter.GetAtPath(clipPath) as AudioImporter;
+                        if (imp != null)
+                        {
+                            var ss = imp.defaultSampleSettings;
+                            ss.loadType = AudioClipLoadType.CompressedInMemory; ss.compressionFormat = AudioCompressionFormat.Vorbis; ss.quality = 0.6f;
+                            imp.defaultSampleSettings = ss; imp.forceToMono = true; imp.loadInBackground = true;
+                            imp.SaveAndReimport();
+                        }
+                        var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(clipPath);
+                        if (clip == null) sb.AppendLine("clip not found: " + clipPath);
+                        else if (EditorApplication.isPlayingOrWillChangePlaymode) sb.AppendLine("SKIPPED: Unity is in Play mode");
+                        else
+                        {
+                            foreach (var path in new[] { "Loading", "GameLobby", "CharacterCustomization", "Arena", "Shop" })
+                            {
+                                string sp = "Assets/_TomatoSlam/Scenes/" + path + ".unity";
+                                var sc = UnityEngine.SceneManagement.SceneManager.GetSceneByPath(sp);
+                                if (sc.isLoaded && sc.isDirty && line != "music-player force") { sb.AppendLine(path + ": SKIPPED (unsaved changes)"); continue; }
+                                bool opened = false;
+                                if (!sc.isLoaded) { sc = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(sp, UnityEditor.SceneManagement.OpenSceneMode.Additive); opened = true; }
+                                global::TomatoSlam.MusicPlayer mp = null;
+                                foreach (var r in sc.GetRootGameObjects()) if (mp == null) mp = r.GetComponentInChildren<global::TomatoSlam.MusicPlayer>(true);
+                                if (mp == null)
+                                {
+                                    var go = new GameObject("Music Player");
+                                    UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(go, sc);
+                                    var src = go.AddComponent<AudioSource>(); src.playOnAwake = false; src.loop = true; src.spatialBlend = 0f; src.priority = 0;
+                                    mp = go.AddComponent<global::TomatoSlam.MusicPlayer>();
+                                }
+                                var so = new SerializedObject(mp);
+                                so.FindProperty("music").objectReferenceValue = clip;
+                                so.FindProperty("source").objectReferenceValue = mp.GetComponent<AudioSource>();
+                                so.ApplyModifiedPropertiesWithoutUndo();
+                                UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(sc);
+                                sb.AppendLine(path + ": music player ok, saved = " + UnityEditor.SceneManagement.EditorSceneManager.SaveScene(sc));
+                                if (opened) UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true);
+                            }
+                        }
+                    }
                     else sb.AppendLine(Run(adb, line));
                 }
                 catch (Exception e) { sb.AppendLine("ERROR: " + e.Message); }

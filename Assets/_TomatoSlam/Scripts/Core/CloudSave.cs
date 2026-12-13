@@ -20,10 +20,12 @@ namespace TomatoSlam
 
         /// <summary>The account name when signed in with name + password; null while playing as a guest.</summary>
         string AccountName { get; }
-        /// <summary>Creates a name + password account. A guest's progress is kept (the guest account is upgraded).</summary>
-        void SignUp(string name, string password, Action<bool, string> done);
-        /// <summary>Signs in to an existing name + password account (error text on failure).</summary>
-        void LogIn(string name, string password, Action<bool, string> done);
+        /// <summary>Creates an email + password account. A guest's progress is kept (the guest account is upgraded).</summary>
+        void SignUp(string email, string password, Action<bool, string> done);
+        /// <summary>Signs in with an email (or an old name-only account name) + password (error text on failure).</summary>
+        void LogIn(string emailOrName, string password, Action<bool, string> done);
+        /// <summary>Sends Firebase's "reset your password" email. done(ok, error).</summary>
+        void SendPasswordReset(string email, Action<bool, string> done);
         /// <summary>Signs out and continues as a new guest.</summary>
         void LogOut(Action<bool> done);
         /// <summary>
@@ -191,38 +193,70 @@ namespace TomatoSlam
             PlayerPrefs.Save();
         }
 
-        // ------------------------------------------------------------------ account (name + password)
+        // ------------------------------------------------------------------ account (email + password)
 
-        public const int MinNameLength = 3, MaxNameLength = 12, MinPasswordLength = 6;
+        public const int MinNameLength = 3, MaxNameLength = 12, MinPasswordLength = 6, MaxEmailLength = 64;
 
-        /// <summary>Checks a name and password before sending them. Returns an error message, or null when fine.</summary>
-        public static string Validate(string name, string password)
+        /// <summary>Accounts made before email sign-up used a name; Firebase stores them under this private domain.</summary>
+        public const string OldNameDomain = "@players.tomatoslam.game";
+
+        /// <summary>A plain check that this looks like an email address (Firebase checks it properly).</summary>
+        public static bool LooksLikeEmail(string email)
         {
-            name = name == null ? "" : name.Trim();
-            if (name.Length < MinNameLength || name.Length > MaxNameLength)
-                return $"Name must be {MinNameLength} to {MaxNameLength} characters.";
-            foreach (char ch in name)
-                if (!(char.IsLetterOrDigit(ch) && ch < 128) && ch != '_')
-                    return "Name can use letters, numbers and _ only.";
+            if (string.IsNullOrEmpty(email)) return false;
+            email = email.Trim();
+            int at = email.IndexOf('@');
+            return at > 0 && at == email.LastIndexOf('@') && email.IndexOf('.', at) > at + 1 && !email.EndsWith(".")
+                   && email.IndexOf(' ') < 0 && email.Length <= MaxEmailLength;
+        }
+
+        /// <summary>Checks an email and password before signing up. Returns an error message, or null when fine.</summary>
+        public static string ValidateSignUp(string email, string password)
+        {
+            email = email == null ? "" : email.Trim();
+            if (email.Length == 0) return "Enter your email.";
+            if (!LooksLikeEmail(email) || email.ToLowerInvariant().EndsWith(OldNameDomain)) return "That email address isn't valid.";
             if (string.IsNullOrEmpty(password) || password.Length < MinPasswordLength)
                 return $"Password must be at least {MinPasswordLength} characters.";
             return null;
         }
 
-        /// <summary>Creates an account. Your current progress moves into it. done(ok, error).</summary>
-        public static void SignUp(string name, string password, Action<bool, string> done)
+        /// <summary>Checks login details: an email, or the name of an old name-only account, + password.</summary>
+        public static string ValidateLogIn(string emailOrName, string password)
         {
-            string err = Validate(name, password);
+            string id = emailOrName == null ? "" : emailOrName.Trim();
+            if (id.Length == 0) return "Enter your email.";
+            if (id.Contains("@"))
+            {
+                if (!LooksLikeEmail(id)) return "That email address isn't valid.";
+            }
+            else
+            {
+                // old name-only account
+                if (id.Length < MinNameLength || id.Length > MaxNameLength) return "That email address isn't valid.";
+                foreach (char ch in id)
+                    if (!(char.IsLetterOrDigit(ch) && ch < 128) && ch != '_') return "That email address isn't valid.";
+            }
+            if (string.IsNullOrEmpty(password) || password.Length < MinPasswordLength)
+                return $"Password must be at least {MinPasswordLength} characters.";
+            return null;
+        }
+
+        /// <summary>Creates an email account. Your current progress moves into it. done(ok, error).</summary>
+        public static void SignUp(string email, string password, Action<bool, string> done)
+        {
+            string err = ValidateSignUp(email, password);
             if (err != null) { done(false, err); return; }
             if (Backend == null || !Ready) { done(false, "Offline: can't create an account right now."); return; }
-            name = name.Trim();
-            SetStatus("Signing up...", "creating account '" + name + "'");
-            Backend.SignUp(name, password, (ok, error) =>
+            email = email.Trim();
+            SetStatus("Signing up...", "creating account '" + email + "'");
+            Backend.SignUp(email, password, (ok, error) =>
             {
                 if (ok)
                 {
-                    PlayerProfile.Name = name;          // the account name is also the player name
-                    SetStatus("Signed up", "account '" + name + "', player id " + Backend.UserId + " (progress kept)");
+                    // keep the player name from CUSTOMIZE; only fill it from the email if there is none yet
+                    if (string.IsNullOrEmpty(PlayerProfile.Name)) PlayerProfile.Name = PlayerProfile.Clean(email.Substring(0, email.IndexOf('@')));
+                    SetStatus("Signed up", "account '" + email + "', player id " + Backend.UserId + " (progress kept)");
                     SaveNow();
                     AccountChanged?.Invoke();
                 }
@@ -232,19 +266,38 @@ namespace TomatoSlam
         }
 
         /// <summary>Signs in to an account and loads its save (replacing this device's save). done(ok, error).</summary>
-        public static void LogIn(string name, string password, Action<bool, string> done)
+        public static void LogIn(string emailOrName, string password, Action<bool, string> done)
         {
-            string err = Validate(name, password);
+            string err = ValidateLogIn(emailOrName, password);
             if (err != null) { done(false, err); return; }
             if (Backend == null || !Ready) { done(false, "Offline: can't log in right now."); return; }
-            name = name.Trim();
-            SetStatus("Logging in...", "account '" + name + "'");
-            Backend.LogIn(name, password, (ok, error) =>
+            emailOrName = emailOrName.Trim();
+            SetStatus("Logging in...", "account '" + emailOrName + "'");
+            Backend.LogIn(emailOrName, password, (ok, error) =>
             {
                 if (!ok) { SetStatus("Log-in failed", error); done(false, error); return; }
-                SetStatus("Logged in", "account '" + name + "', player id " + Backend.UserId + "; loading its save");
+                SetStatus("Logged in", "account '" + emailOrName + "', player id " + Backend.UserId + "; loading its save");
                 AccountChanged?.Invoke();
                 LoadAccountSave(done);
+            });
+        }
+
+        /// <summary>
+        /// Forgot password: Firebase emails a link to choose a new password. done(ok, message).
+        /// For privacy Firebase usually doesn't say whether the email has an account, so the message stays neutral.
+        /// </summary>
+        public static void ResetPassword(string email, Action<bool, string> done)
+        {
+            email = email == null ? "" : email.Trim();
+            if (email.Length == 0) { done(false, "Type your email above, then tap FORGOT PASSWORD."); return; }
+            if (!email.Contains("@")) { done(false, "Old name-only accounts have no email, so they can't be reset this way."); return; }
+            if (!LooksLikeEmail(email) || email.ToLowerInvariant().EndsWith(OldNameDomain)) { done(false, "That email address isn't valid."); return; }
+            if (Backend == null || !Ready) { done(false, "Offline: can't send the email right now."); return; }
+            SetStatus("Password reset...", "sending a reset email to '" + email + "'");
+            Backend.SendPasswordReset(email, (ok, error) =>
+            {
+                SetStatus(ok ? "Password reset sent" : "Password reset failed", ok ? email : error);
+                done(ok, ok ? "Reset link sent to your email! Check your inbox." : error);
             });
         }
 
