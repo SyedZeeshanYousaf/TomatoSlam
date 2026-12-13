@@ -274,6 +274,24 @@ namespace TomatoSlam.EditorTools
                     {
                         sb.AppendLine("wav files written: " + global::TomatoSlam.UISfx.ExportWavsInEditor());
                     }
+                    else if (line == "tap-throw" || line == "tap-throw force")   // Arena HUD: tap the left side to throw, THROW button hidden
+                    {
+                        const string path = "Assets/_TomatoSlam/Scenes/Arena.unity";
+                        var sc = UnityEngine.SceneManagement.SceneManager.GetSceneByPath(path);
+                        if (EditorApplication.isPlayingOrWillChangePlaymode) sb.AppendLine("SKIPPED: Unity is in Play mode");
+                        else if (sc.isLoaded && sc.isDirty && line != "tap-throw force") sb.AppendLine("SKIPPED: Arena is open with unsaved changes (save it, then run again)");
+                        else
+                        {
+                            bool opened = false;
+                            if (!sc.isLoaded) { sc = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(path, UnityEditor.SceneManagement.OpenSceneMode.Additive); opened = true; }
+                            global::TomatoSlam.MobileControls mc = null;
+                            foreach (var r in sc.GetRootGameObjects()) { if (mc == null) mc = r.GetComponentInChildren<global::TomatoSlam.MobileControls>(true); }
+                            bool done = mc != null && mc.TapThrowInEditor();
+                            sb.AppendLine("tap to throw added: " + done);
+                            if (done) { UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(sc); sb.AppendLine("scene saved = " + UnityEditor.SceneManagement.EditorSceneManager.SaveScene(sc)); }
+                            if (opened) UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true);
+                        }
+                    }
                     else if (line == "splash-split" || line == "splash-split force")   // Loading scene: bar/text/tips into a fit-to-screen UI layer
                     {
                         const string path = "Assets/_TomatoSlam/Scenes/Loading.unity";
@@ -359,10 +377,17 @@ namespace TomatoSlam.EditorTools
             {
                 UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true
             };
+            // Never freeze Unity: read output in the background and give up after a time limit.
+            // (adb can start its server, which keeps the output pipe open forever, so ReadToEnd alone could hang.)
+            int limitMs = args.StartsWith("install") ? 240000 : 45000;
             using (var proc = Process.Start(psi))
             {
-                string output = proc.StandardOutput.ReadToEnd() + proc.StandardError.ReadToEnd();
-                if (!proc.WaitForExit(120000)) { proc.Kill(); output += "\n(timed out)"; }
+                var outTask = proc.StandardOutput.ReadToEndAsync();
+                var errTask = proc.StandardError.ReadToEndAsync();
+                bool exited = proc.WaitForExit(limitMs);
+                if (!exited) { try { proc.Kill(); } catch { } }
+                string output = (outTask.Wait(3000) ? outTask.Result : "") + (errTask.Wait(1000) ? errTask.Result : "");
+                if (!exited) output += "\n(timed out after " + (limitMs / 1000) + " s)";
                 return output.Trim();
             }
         }

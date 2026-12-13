@@ -160,6 +160,7 @@ RectTransform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
+  - {fileID: 1504114780}
   - {fileID: 1081141676}
   - {fileID: 2093839147}
   - {fileID: 1388255400}
@@ -788,6 +789,7 @@ MonoBehaviour:
   jumpTouch: {fileID: 1778785263}
   pauseTouch: {fileID: 951932851}
   boardTouch: {fileID: 847860912}
+  throwButton: 0
 --- !u!114 &76953414
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -11517,6 +11519,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5a528d3ba1394fc188ae41dcdbf888ab, type: 3}
   m_Name: 
   m_EditorClassIdentifier: TomatoSlam::TomatoSlam.TouchLookArea
+  tapToThrow: 1
+  tapMaxTime: 0.25
+  tapMaxMove: 0.035
 --- !u!114 &1081141678
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -14583,7 +14588,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!114 &1388255398
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -15689,6 +15694,96 @@ CanvasRenderer:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1489263559}
+  m_CullTransparentMesh: 1
+--- !u!1 &1504114779
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1504114780}
+  - component: {fileID: 1504114783}
+  - component: {fileID: 1504114782}
+  - component: {fileID: 1504114781}
+  m_Layer: 0
+  m_Name: TapThrowArea
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!224 &1504114780
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1504114779}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 276829}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0.5, y: 0}
+  m_AnchorMax: {x: 1, y: 1}
+  m_AnchoredPosition: {x: 0, y: 0}
+  m_SizeDelta: {x: 0, y: 0}
+  m_Pivot: {x: 0, y: 0}
+--- !u!114 &1504114781
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1504114779}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e12845cca69c41d4db22c2c1611d50d5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: TomatoSlam::TomatoSlam.TapThrowArea
+  tapMaxTime: 0.25
+  tapMaxMove: 0.035
+--- !u!114 &1504114782
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1504114779}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
+  m_Material: {fileID: 0}
+  m_Color: {r: 0, g: 0, b: 0, a: 0}
+  m_RaycastTarget: 1
+  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
+  m_Maskable: 1
+  m_OnCullStateChanged:
+    m_PersistentCalls:
+      m_Calls: []
+  m_Sprite: {fileID: 0}
+  m_Type: 0
+  m_PreserveAspect: 0
+  m_FillCenter: 1
+  m_FillMethod: 4
+  m_FillAmount: 1
+  m_FillClockwise: 1
+  m_FillOrigin: 0
+  m_UseSpriteMesh: 0
+  m_PixelsPerUnitMultiplier: 1
+--- !u!222 &1504114783
+CanvasRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1504114779}
   m_CullTransparentMesh: 1
 --- !u!1 &1512486922
 GameObject:
@@ -17296,7 +17391,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &1725097735
 RectTransform:
   m_ObjectHideFlags: 0
@@ -19563,7 +19658,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &2012325703
 RectTransform:
   m_ObjectHideFlags: 0
@@ -20855,6 +20950,9 @@ MonoBehaviour:
   baseImg: {fileID: 1259728601}
   knobImg: {fileID: 1660947534}
   home: {x: 270, y: 170}
+  tapToThrow: 0
+  tapMaxTime: 0.25
+  tapMaxMove: 0.035
 --- !u!114 &2093839149
 MonoBehaviour:
   m_ObjectHideFlags: 0

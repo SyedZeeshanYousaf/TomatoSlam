@@ -361,3 +361,23 @@
 ## 2026-12-13 — Commit and push to zeeshan
 **User:** now commit the code to zeeshan also push it to zeeshan repo
 **Claude:** Committed 68 files to `zeeshan` (music, loading/throw/UI sounds, splash fit, email accounts, lobby shop, Fresnel glow, AmmoTest log, the user's Shop_EDBD94FF.mat colour tweak). Left out as always: Packages/manifest.json, packages-lock.json, ProjectSettings.asset, Assets/_Recovery, and the line-ending-only EnemyHighlight.cs.meta. Push is blocked from this session (403), so the user pushes with GitHub Desktop.
+
+## 2026-12-13 — Android logcat test (today's build)
+**User:** please run a android logvat test i connected my phone
+**Claude:** Vivo V2111 connected. Built a new APK with all of today's work (Succeeded, 0 errors, 2 warnings, ~16 min), installed (Success) and launched; the game is running (pid 4417). Logcat after ~40 s: no crash (crash buffer empty), no Unity errors/exceptions; only harmless Vivo/Android system lines (libprocessgroup timerslack, ion ioctl, AudioTrack client name). Asked the user to play through for a second log dump.
+
+## 2026-12-13 — Tap the left side to throw
+**User:** i want tomato throw on left half screen tap tap not on tomato button ... aim on right half screen / (stop) / everything is fine, camera drag is very good so don't change it, only tomato throw on tap of the left side
+**Claude:** First attempt was stopped; reverted its MobileControls/PhoneBridge changes (it would have resized the camera-drag area). Final: new `TapThrowArea.cs` — a transparent left-half area (behind the joystick and buttons) where a quick tap (≤0.25 s, little sliding) throws; the joystick zone also throws on a quick tap (VirtualJoystick). THROW button hidden (MobileControls `throwButton` checkbox, off). Camera drag (LookArea), joystick dragging, JUMP etc. unchanged. Saved in Arena via PhoneBridge `tap-throw`.
+
+## 2026-12-13 — Testing build (tap to throw)
+**User:** okay now give me testing build
+**Claude:** Build waited until the user stopped Play Mode, then succeeded (0 errors, 2 warnings, 8.5 min). Installed on the Vivo V2111 (Success) and launched. Ready for the user to test tap-to-throw on the left side.
+
+## 2026-12-13 — Throw on the RIGHT side + testing build
+**User:** sorry throw tomato from right side of screen its my mistake please set it and generate build
+**Claude:** Tap to throw moved to the right side: TouchLookArea now throws on a quick tap (drag still rotates the camera, unchanged); TapThrowArea now covers the right half (catches taps in any gap on wide phones); joystick tap-to-throw switched off (left side no longer throws). Arena saved. Build succeeded (0 errors, 4:15). Install got stuck: Unity froze on adb; user ended adb.exe but Unity still didn't respond, so the user is restarting Unity. The install request (kill-server, devices, install, launch) is queued in Builds/adb_request.txt and runs automatically when Unity is back.
+
+## 2026-12-13 — Unity freeze fix, stop, and commit
+**User:** test by yourself / check my unity and test latest apk / stop everything / commit with message "throw tomatoes with right scrren tap tap"
+**Claude:** Found Unity froze because PhoneBridge.Run read adb's output to the end before its timeout (adb's background server keeps the pipe open). Fixed: output is read in the background with a time limit (45 s, install 240 s). BlueStacks' adb may also block the phone port. User said stop: removed the queued install request. Then committed the right-side tap-to-throw work and the PhoneBridge fix to `zeeshan`.

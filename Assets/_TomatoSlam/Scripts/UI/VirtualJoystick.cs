@@ -6,14 +6,28 @@ using UnityEngine.UI;
 
 namespace TomatoSlam
 {
-    /// <summary>Floating joystick: the base appears under the thumb, the knob follows (clamped).</summary>
+    /// <summary>
+    /// Left half of the screen. Drag = floating joystick (the base appears under the thumb, the knob follows).
+    /// Quick tap = throw a tomato, only if Tap To Throw is ticked (off: throwing is a tap on the right side).
+    /// </summary>
     public class VirtualJoystick : MonoBehaviour, IPointerDownHandler, IDragHandler, IPointerUpHandler
     {
         const float Radius = 115f;
         [SerializeField] RectTransform zone, stickBase, knob;
         [SerializeField] Image baseImg, knobImg;
         [SerializeField] Vector2 home;
+
+        [Header("Tap to throw")]
+        [Tooltip("A quick tap on this zone throws a tomato.")]
+        [SerializeField] bool tapToThrow = false;
+        [Tooltip("Longest touch (seconds) that still counts as a tap.")]
+        [SerializeField, Range(0.05f, 0.6f)] float tapMaxTime = 0.25f;
+        [Tooltip("How far the finger may slide (fraction of screen height) and still count as a tap.")]
+        [SerializeField, Range(0.005f, 0.1f)] float tapMaxMove = 0.035f;
+
         int pointer = -100;
+        struct Touchdown { public float time; public Vector2 start; public float moved; }
+        readonly System.Collections.Generic.Dictionary<int, Touchdown> touches = new System.Collections.Generic.Dictionary<int, Touchdown>();
 
         void Awake()
         {
@@ -50,7 +64,8 @@ namespace TomatoSlam
 
         public void OnPointerDown(PointerEventData e)
         {
-            if (pointer != -100) return;
+            touches[e.pointerId] = new Touchdown { time = Time.unscaledTime, start = e.position, moved = 0f };
+            if (pointer != -100) return;   // a second finger: can only tap-throw
             pointer = e.pointerId;
             RectTransformUtility.ScreenPointToLocalPointInRectangle(zone, e.position, e.pressEventCamera, out Vector2 local);
             stickBase.anchoredPosition = local + zone.rect.size * zone.pivot; // zone-local -> anchored (anchor at bottom-left)
@@ -59,6 +74,11 @@ namespace TomatoSlam
 
         public void OnDrag(PointerEventData e)
         {
+            if (touches.TryGetValue(e.pointerId, out var td))
+            {
+                td.moved = Mathf.Max(td.moved, (e.position - td.start).magnitude);
+                touches[e.pointerId] = td;
+            }
             if (e.pointerId != pointer) return;
             RectTransformUtility.ScreenPointToLocalPointInRectangle(stickBase, e.position, e.pressEventCamera, out Vector2 local);
             Vector2 offset = Vector2.ClampMagnitude(local, Radius);
@@ -69,6 +89,13 @@ namespace TomatoSlam
 
         public void OnPointerUp(PointerEventData e)
         {
+            if (touches.TryGetValue(e.pointerId, out var td))
+            {
+                touches.Remove(e.pointerId);
+                bool quick = Time.unscaledTime - td.time <= tapMaxTime;
+                bool still = td.moved <= tapMaxMove * Screen.height;
+                if (tapToThrow && quick && still) TouchInput.PressFire();   // fire pressed + not held = instant throw
+            }
             if (e.pointerId != pointer) return;
             pointer = -100;
             knob.anchoredPosition = Vector2.zero;
@@ -86,6 +113,7 @@ namespace TomatoSlam
 
         void OnDisable()
         {
+            touches.Clear();
             pointer = -100;
             TouchInput.Move = Vector2.zero;
         }
