@@ -54,8 +54,8 @@ namespace TomatoSlam
 
     /// <summary>
     /// Builds the on-screen controls in the HUD, Spanish style:
-    /// floating joystick (left), THROW button (hold to charge, drag to aim, release to throw),
-    /// jump, cancel, pause and leaderboard buttons, and a right-side area to look around.
+    /// static joystick (left half) with tap-to-throw anywhere else on the left half, camera drag
+    /// (right half), plus jump, cancel, pause and leaderboard buttons.
     /// </summary>
     public class MobileControls : MonoBehaviour
     {
@@ -66,8 +66,11 @@ namespace TomatoSlam
         [SerializeField] GameObject cancelButton;
         [SerializeField] CanvasGroup group;
         [SerializeField] TouchButton throwTouch, cancelTouch, jumpTouch, pauseTouch, boardTouch;
-        [Tooltip("Show the big THROW button (hold to charge). Off = tap the right side of the screen to throw.")]
+        [Tooltip("Show the big THROW button (hold to charge). Off = tap the right half to throw (drag there to look).")]
         [SerializeField] bool throwButton = false;
+
+        // Touch layout: left half = static joystick + tap to throw; right half = drag to look.
+        static readonly Vector2 JoystickHome = new Vector2(270f, 320f);   // where the stick rests, from the zone's bottom-left
 
         /// <summary>Hidden while the pause menu is open.</summary>
         public bool Hidden { get; set; }
@@ -104,21 +107,19 @@ namespace TomatoSlam
             root = UIFactory.Stretch("TouchControls", canvas);
             group = root.gameObject.AddComponent<CanvasGroup>();
 
-            // Look area: the whole right half (buttons on top take their own touches).
-            var look = UIFactory.CreateImage("LookArea", root, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), Vector2.zero,
-                new Vector2(960f, 1080f), new Color(0f, 0f, 0f, 0f));
+            // Right half: drag = look around (the buttons on top take their own touches).
+            var look = UIFactory.CreateImage("LookArea", root, Vector2.zero, Vector2.zero, Vector2.zero,
+                Vector2.zero, new Color(0f, 0f, 0f, 0f));
             look.raycastTarget = true;
             look.gameObject.AddComponent<TouchLookArea>();
 
-            // Right side: quick tap = throw (behind the look area and buttons, which take their own touches).
-            AddTapThrowArea();
-
-            // Joystick zone: the lower-left quarter; the stick appears where the thumb lands.
-            var zone = UIFactory.CreateImage("JoystickZone", root, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 150f),
-                new Vector2(760f, 640f), new Color(0f, 0f, 0f, 0f));
+            // Joystick zone: the whole left half; the stick appears where the thumb lands.
+            var zone = UIFactory.CreateImage("JoystickZone", root, Vector2.zero, Vector2.zero, Vector2.zero,
+                Vector2.zero, new Color(0f, 0f, 0f, 0f));
             zone.raycastTarget = true;
             var stick = zone.gameObject.AddComponent<VirtualJoystick>();
-            stick.Build(new Vector2(270f, 170f));
+            stick.Build(JoystickHome);
+            FitZones(look.rectTransform, zone.rectTransform);
 
             // THROW (big, bottom-right)
             var throwBtn = RoundButton("Throw", new Vector2(1f, 0f), new Vector2(-240f, 300f), 230f, UIFactory.TomatoRed, "THROW", 34);
@@ -164,6 +165,21 @@ namespace TomatoSlam
             if (shadow != null) shadow.gameObject.SetActive(on);
         }
 
+        /// <summary>Joystick zone = left half, camera zone = right half (both stretch with the screen).</summary>
+        static void FitZones(RectTransform look, RectTransform zone)
+        {
+            if (look != null)
+            {
+                look.anchorMin = new Vector2(0.5f, 0f); look.anchorMax = Vector2.one;
+                look.pivot = new Vector2(0f, 0f); look.anchoredPosition = Vector2.zero; look.sizeDelta = Vector2.zero;
+            }
+            if (zone != null)
+            {
+                zone.anchorMin = Vector2.zero; zone.anchorMax = new Vector2(0.5f, 1f);
+                zone.pivot = new Vector2(0f, 0f); zone.anchoredPosition = Vector2.zero; zone.sizeDelta = Vector2.zero;
+            }
+        }
+
         /// <summary>Transparent right-half touch area that throws on a quick tap (first child = behind everything else).</summary>
         RectTransform AddTapThrowArea()
         {
@@ -183,6 +199,48 @@ namespace TomatoSlam
 
 #if UNITY_EDITOR
         /// <summary>Saved HUD: tap the right side to throw (tap area + look area), joystick no longer throws, THROW button hidden.</summary>
+        public bool TouchZonesInEditor()
+        {
+            if (root == null) return false;
+            var look = root.Find("LookArea") as RectTransform;
+            var zone = root.Find("JoystickZone") as RectTransform;
+            if (look == null || zone == null) return false;
+            FitZones(look, zone);
+            var tap = root.Find("TapThrowArea");
+            if (tap != null) tap.gameObject.SetActive(false);   // throwing is a tap on the left half (outside the joystick), so the extra tap area is not needed
+            foreach (var l in look.GetComponentsInChildren<TouchLookArea>(true))
+            { var so = new UnityEditor.SerializedObject(l); so.FindProperty("tapToThrow").boolValue = false; so.ApplyModifiedPropertiesWithoutUndo(); }
+            foreach (var j in zone.GetComponentsInChildren<VirtualJoystick>(true))
+            {
+                var so = new UnityEditor.SerializedObject(j);
+                so.FindProperty("tapToThrow").boolValue = true;
+                so.FindProperty("isStatic").boolValue = true;
+                so.FindProperty("home").vector2Value = JoystickHome;
+                so.ApplyModifiedPropertiesWithoutUndo();
+            }
+            var me = new UnityEditor.SerializedObject(this);
+            me.FindProperty("throwButton").boolValue = false;
+            me.ApplyModifiedPropertiesWithoutUndo();
+            ShowThrowButton(false);
+            // only the joystick + pause + leaderboard stay: Jump, THROW and the cancel (X) button are hidden
+            foreach (var n in new[] { "Jump", "JumpShadow", "Cancel", "CancelShadow", "Throw", "ThrowShadow" })
+            { var b = root.Find(n); if (b != null) b.gameObject.SetActive(false); }
+            UnityEditor.EditorUtility.SetDirty(look); UnityEditor.EditorUtility.SetDirty(zone);
+            return true;
+        }
+
+        /// <summary>Show/hide the big THROW button (bottom-right: hold to charge, slide to aim, release to throw). Nothing else changes.</summary>
+        public bool ThrowButtonInEditor(bool on)
+        {
+            if (root == null) return false;
+            var me = new UnityEditor.SerializedObject(this);
+            me.FindProperty("throwButton").boolValue = on;
+            me.ApplyModifiedPropertiesWithoutUndo();
+            ShowThrowButton(on);
+            UnityEditor.EditorUtility.SetDirty(this);
+            return true;
+        }
+
         public bool TapThrowInEditor()
         {
             if (root == null) return false;

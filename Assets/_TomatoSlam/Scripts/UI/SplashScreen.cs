@@ -87,6 +87,14 @@ namespace TomatoSlam
         [Header("Sound")]
         [SerializeField] AudioSource stretch;
         [SerializeField] AudioClip splatClip;
+        [Tooltip("Little truck horn: 'beep-beep' when the truck sets off and when it arrives at 100% (replaces the splat).")]
+        [SerializeField] AudioClip hornClip;
+
+        [Header("Tomato truck (drives on top of the bar)")]
+        [Tooltip("The truck's wheels (they spin with the distance driven). Empty = the old rolling tomato.")]
+        [SerializeField] RectTransform[] wheels;
+        const float TruckY = 722f, WheelRadius = 20f;   // truck bottom (art px from the top): wheels sit on the red fill
+        bool hornedStart;
         void OnDestroy() { MusicPlayer.Master = 1f; }   // music back to full volume after loading
         static AudioClip Sfx(string name) => Resources.Load<AudioClip>("Splash/Sfx/" + name);
         float time, shown, lastFillWidth, tomatoAngle, tipTimer, doneTimer = -1f;
@@ -212,6 +220,55 @@ namespace TomatoSlam
             return src.clip != null;
         }
 
+        /// <summary>Turns the saved bar tomato into the tomato truck (body + 2 spinning wheels), hides the sparks,
+        /// stops the bubbling loop and sets the little horn. Returns false if the art isn't there.</summary>
+        public bool TruckInEditor()
+        {
+            const string dir = "Assets/_TomatoSlam/Resources/Splash/";
+            foreach (var n in new[] { "Loading_Truck", "Loading_TruckWheel" })
+            {
+                var ti = UnityEditor.AssetImporter.GetAtPath(dir + n + ".png") as UnityEditor.TextureImporter;
+                if (ti != null && (ti.textureType != UnityEditor.TextureImporterType.Sprite || ti.spriteImportMode != UnityEditor.SpriteImportMode.Single))
+                { ti.textureType = UnityEditor.TextureImporterType.Sprite; ti.spriteImportMode = UnityEditor.SpriteImportMode.Single; ti.alphaIsTransparency = true; ti.mipmapEnabled = false; ti.SaveAndReimport(); }
+            }
+            var body = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>(dir + "Loading_Truck.png");
+            var wheel = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>(dir + "Loading_TruckWheel.png");
+            if (tomato == null || body == null || wheel == null) return false;
+
+            tomato.name = "Truck";
+            var img = tomato.GetComponent<Image>();
+            img.sprite = body; img.color = Color.white; img.preserveAspect = true;
+            tomato.pivot = new Vector2(0.93f, 0f);       // nose of the truck = head of the fill, bottom on top of the bar
+            tomato.sizeDelta = new Vector2(210f, 131f);
+            tomato.localRotation = Quaternion.identity;
+            foreach (Transform c in tomato) Object.DestroyImmediate(c.gameObject);
+            // wheel centres in the truck picture: rear 100 / front 372 of 480 px wide, 246 of 300 px from the top
+            float sx = 210f / 480f;
+            var list = new System.Collections.Generic.List<RectTransform>();
+            foreach (var (n, x) in new[] { ("RearWheel", 100f), ("FrontWheel", 372f) })
+            {
+                var w = UIFactory.CreateImage(n, tomato, Vector2.zero, new Vector2(0.5f, 0.5f),
+                    new Vector2(x * sx, (300f - 246f) * sx), new Vector2(40f, 40f), Color.white, wheel);
+                w.raycastTarget = false;
+                list.Add(w.rectTransform);
+            }
+            if (sparks != null) sparks.gameObject.SetActive(false);   // the truck has no sparks
+
+            var so = new UnityEditor.SerializedObject(this);
+            so.FindProperty("wheels").arraySize = list.Count;
+            for (int i = 0; i < list.Count; i++) so.FindProperty("wheels").GetArrayElementAtIndex(i).objectReferenceValue = list[i];
+            so.FindProperty("hornClip").objectReferenceValue = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>(dir + "Sfx/Loading_TruckHorn.wav");
+            so.ApplyModifiedPropertiesWithoutUndo();
+            if (stretch != null)   // the truck's engine putt-putt replaces the bubbling loop
+            {
+                stretch.clip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>(dir + "Sfx/Loading_TruckEngine.wav");
+                UnityEditor.EditorUtility.SetDirty(stretch);
+            }
+            SetProgress(0.45f);
+            UnityEditor.EditorUtility.SetDirty(this);
+            return true;
+        }
+
         public bool SplitUiInEditor()
         {
             if (art == null || ui != null) return false;
@@ -308,13 +365,26 @@ namespace TomatoSlam
             float w = Mathf.Lerp(FillMin, FillMax, Mathf.Clamp01(p));
             fill.sizeDelta = new Vector2(w, FillHeight);
 
-            // The tomato rolls on the head of the fill: rotation follows distance travelled.
             float headX = FillPos.x + w;
-            tomatoAngle -= (w - lastFillWidth) / TomatoRadius * Mathf.Rad2Deg;
-            lastFillWidth = w;
             float hop = shown < 1f ? Mathf.Abs(Mathf.Sin(time * 9f)) * 5f : 0f;
-            tomato.anchoredPosition = new Vector2(headX, -TomatoY + hop);
-            tomato.localRotation = Quaternion.Euler(0f, 0f, tomatoAngle);
+            if (wheels != null && wheels.Length > 0)
+            {
+                // The tomato truck drives along the top of the fill, its nose at the head; wheels spin, body bounces.
+                tomatoAngle -= (w - lastFillWidth) / WheelRadius * Mathf.Rad2Deg;
+                lastFillWidth = w;
+                bool driving = shown < 1f;
+                tomato.anchoredPosition = new Vector2(headX + 6f, -TruckY + (driving ? Mathf.Abs(Mathf.Sin(time * 13f)) * 3f : 0f));
+                tomato.localRotation = Quaternion.Euler(0f, 0f, driving ? Mathf.Sin(time * 11f) * 1.5f : 0f);
+                foreach (var wh in wheels) if (wh != null) wh.localRotation = Quaternion.Euler(0f, 0f, tomatoAngle);
+            }
+            else
+            {
+                // The tomato rolls on the head of the fill: rotation follows distance travelled.
+                tomatoAngle -= (w - lastFillWidth) / TomatoRadius * Mathf.Rad2Deg;
+                lastFillWidth = w;
+                tomato.anchoredPosition = new Vector2(headX, -TomatoY + hop);
+                tomato.localRotation = Quaternion.Euler(0f, 0f, tomatoAngle);
+            }
 
             sparks.anchoredPosition = new Vector2(headX + SparkOffset.x, -TomatoY - SparkOffset.y);
         }
@@ -346,8 +416,9 @@ namespace TomatoSlam
             float target = Mathf.Min(real, Mathf.Clamp01((time - 0.4f) / Mathf.Max(0.5f, minimumDuration - 0.8f)));
             shown = Mathf.MoveTowards(shown, target, dt * 0.8f);
             SetProgress(shown);
+            if (!hornedStart && time > 0.55f && hornClip != null) { hornedStart = true; UISfx.PlayClip(hornClip, 0.55f); }   // beep-beep, off we go
 
-            // Thick tomato sauce bubbling on a slow boil: fades in with the bar, bubbles a little faster as it fills, fades out at 100%.
+            // Loop on the Loading Sound object (truck engine): fades in with the bar, runs a little faster as it fills, fades out at 100%.
             if (stretch != null)
             {
                 float want = shown < 1f && GameSettings.SoundOn ? barIn * 0.9f * UISfx.Volume / 0.7f : 0f;
@@ -383,7 +454,8 @@ namespace TomatoSlam
                 loadingText.text = "¡VAMOS!";
                 loadingText.color = UIFactory.Saffron;
                 UISfx.Ding(1.12f);
-                UISfx.PlayClip(splatClip, 0.5f); // big tomato SPLAT at 100%
+                if (hornClip != null) UISfx.PlayClip(hornClip, 0.6f, 1.08f);   // beep-beep, arrived!
+                else UISfx.PlayClip(splatClip, 0.5f);                          // (no truck horn: big tomato SPLAT)
             }
 
             if (doneTimer >= 0f)

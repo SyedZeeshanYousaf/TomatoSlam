@@ -6,11 +6,11 @@ using UnityEngine.UI;
 
 namespace TomatoSlam
 {
-    /// <summary>Right half: drag to look around / aim. A quick tap (no drag) throws a tomato at the crosshair.</summary>
+    /// <summary>Right half: drag to look around / aim. (Throwing is a tap on the left half; Tap To Throw here is off.)</summary>
     public class TouchLookArea : MonoBehaviour, IPointerDownHandler, IDragHandler, IPointerUpHandler
     {
         [Header("Tap to throw")]
-        [SerializeField] bool tapToThrow = true;
+        [SerializeField] bool tapToThrow = false;
         [Tooltip("Longest touch (seconds) that still counts as a tap.")]
         [SerializeField, Range(0.05f, 0.6f)] float tapMaxTime = 0.25f;
         [Tooltip("How far the finger may slide (fraction of screen height) and still count as a tap.")]

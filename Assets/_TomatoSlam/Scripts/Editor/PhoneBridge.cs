@@ -1,4 +1,4 @@
-// Editor helper: runs Android "adb" commands (install / launch / logs) for a phone on the USB cable.
+﻿// Editor helper: runs Android "adb" commands (install / launch / logs) for a phone on the USB cable.
 // Write a request into Builds/adb_request.txt and the answer appears in Builds/adb_result.txt.
 //   one adb command per line, e.g.  devices -l   |   install -r Builds/TomatoSlam.apk
 //   special lines: launch  (start the game)   logcat-start  (record the game's log to Builds/phone_log.txt)
@@ -65,6 +65,23 @@ namespace TomatoSlam.EditorTools
                         sb.AppendLine(Run("powershell.exe", "-NoProfile -Command \"Get-PnpDevice -PresentOnly | Where-Object { $_.FriendlyName -match 'Android|ADB|MTP|Phone|Y21' -or $_.Class -match 'WPD|AndroidUsbDeviceClass' } | Select-Object FriendlyName,Class,Status,ConfigManagerErrorCode,InstanceId | Format-List | Out-String -Width 300\""));
                     else if (line == "disk-check")   // checks for cloud-sync interference (OneDrive etc.) on the project folder
                         sb.AppendLine(Run("powershell.exe", "-NoProfile -Command \"Get-Process OneDrive,Dropbox,GoogleDriveFS -ErrorAction SilentlyContinue | Select-Object Name,Id | Format-Table | Out-String; (Get-Item 'D:\\UnityProjects\\BackUpTomatoSmash\\Assets\\_TomatoSlam\\Scenes\\GameLobby.unity').Attributes; fsutil file queryEa 'D:\\UnityProjects\\BackUpTomatoSmash\\Builds\\TomatoSlam.apk' 2>&1 | Out-String\""));
+                    else if (line.StartsWith("touch-controls "))   // "touch-controls on|off|auto": the Editor's Touch Controls setting (so the joystick shows in Play Mode on a laptop)
+                    {
+                        string v = line.Substring("touch-controls ".Length).Trim().ToLowerInvariant();
+                        var mode = v == "on" ? global::TomatoSlam.TouchControlsMode.On : v == "off" ? global::TomatoSlam.TouchControlsMode.Off : global::TomatoSlam.TouchControlsMode.Auto;
+                        global::TomatoSlam.GameSettings.TouchControls = mode;
+                        PlayerPrefs.Save();
+                        sb.AppendLine("Touch Controls = " + global::TomatoSlam.GameSettings.TouchControls);
+                    }
+                    else if (line == "ground-split" || line == "ground-split force")   // Arena: the street ground becomes its own object with its own material (Ground_Street.mat)
+                        sb.AppendLine(GroundSplit.Run(line.EndsWith("force")));
+                    else if (line == "recompile")   // asks Unity to compile changed scripts right now (even when the editor is in the background)
+                    {
+                        AssetDatabase.Refresh(ImportAssetOptions.ForceUpdate);
+                        UnityEditor.Compilation.CompilationPipeline.RequestScriptCompilation();
+                        EditorApplication.QueuePlayerLoopUpdate();
+                        sb.AppendLine("script compilation requested; compiling = " + EditorApplication.isCompiling);
+                    }
                     else if (line == "menuart-ensure")   // writes any missing baked MenuUI PNGs (never overwrites existing ones)
                     {
                         global::TomatoSlam.MenuArt.EnsureAll();
@@ -274,6 +291,43 @@ namespace TomatoSlam.EditorTools
                     {
                         sb.AppendLine("wav files written: " + global::TomatoSlam.UISfx.ExportWavsInEditor());
                     }
+                    else if (line == "throw-button on" || line == "throw-button off" || line == "throw-button on force" || line == "throw-button off force")   // Arena HUD: show/hide the THROW button only
+                    {
+                        const string path = "Assets/_TomatoSlam/Scenes/Arena.unity";
+                        var sc = UnityEngine.SceneManagement.SceneManager.GetSceneByPath(path);
+                        bool force = line.EndsWith("force");
+                        if (EditorApplication.isPlayingOrWillChangePlaymode) sb.AppendLine("SKIPPED: Unity is in Play mode");
+                        else if (sc.isLoaded && sc.isDirty && !force) sb.AppendLine("SKIPPED: Arena is open with unsaved changes (save it, then run again)");
+                        else
+                        {
+                            bool opened = false;
+                            if (!sc.isLoaded) { sc = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(path, UnityEditor.SceneManagement.OpenSceneMode.Additive); opened = true; }
+                            global::TomatoSlam.MobileControls mc = null;
+                            foreach (var r in sc.GetRootGameObjects()) { if (mc == null) mc = r.GetComponentInChildren<global::TomatoSlam.MobileControls>(true); }
+                            bool done = mc != null && mc.ThrowButtonInEditor(line.StartsWith("throw-button on"));
+                            sb.AppendLine("throw button " + (line.StartsWith("throw-button on") ? "shown" : "hidden") + ": " + done);
+                            if (done) { UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(sc); sb.AppendLine("scene saved = " + UnityEditor.SceneManagement.EditorSceneManager.SaveScene(sc)); }
+                            if (opened) UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true);
+                        }
+                    }
+                    else if (line == "touch-zones" || line == "touch-zones force")   // Arena HUD: joystick left half, camera right half, THROW button
+                    {
+                        const string path = "Assets/_TomatoSlam/Scenes/Arena.unity";
+                        var sc = UnityEngine.SceneManagement.SceneManager.GetSceneByPath(path);
+                        if (EditorApplication.isPlayingOrWillChangePlaymode) sb.AppendLine("SKIPPED: Unity is in Play mode");
+                        else if (sc.isLoaded && sc.isDirty && line != "touch-zones force") sb.AppendLine("SKIPPED: Arena is open with unsaved changes (save it, then run again)");
+                        else
+                        {
+                            bool opened = false;
+                            if (!sc.isLoaded) { sc = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(path, UnityEditor.SceneManagement.OpenSceneMode.Additive); opened = true; }
+                            global::TomatoSlam.MobileControls mc = null;
+                            foreach (var r in sc.GetRootGameObjects()) { if (mc == null) mc = r.GetComponentInChildren<global::TomatoSlam.MobileControls>(true); }
+                            bool done = mc != null && mc.TouchZonesInEditor();
+                            sb.AppendLine("touch zones set: " + done);
+                            if (done) { UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(sc); sb.AppendLine("scene saved = " + UnityEditor.SceneManagement.EditorSceneManager.SaveScene(sc)); }
+                            if (opened) UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true);
+                        }
+                    }
                     else if (line == "tap-throw" || line == "tap-throw force")   // Arena HUD: tap the left side to throw, THROW button hidden
                     {
                         const string path = "Assets/_TomatoSlam/Scenes/Arena.unity";
@@ -381,6 +435,25 @@ namespace TomatoSlam.EditorTools
                             var popup = hud != null ? global::TomatoSlam.CapWinnerPopup.BuildInEditor(hud) : null;
                             sb.AppendLine("cap popup built: " + (popup != null) + (hud != null ? " in " + hud.name : " (no HUD Canvas found)"));
                             if (popup != null) { UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(sc); sb.AppendLine("scene saved = " + UnityEditor.SceneManagement.EditorSceneManager.SaveScene(sc)); }
+                            if (opened) UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true);
+                        }
+                    }
+                    else if (line == "loading-truck")   // Loading scene: tomato truck on the bar + little horn
+                    {
+                        const string path = "Assets/_TomatoSlam/Scenes/Loading.unity";
+                        AssetDatabase.Refresh();
+                        var sc = UnityEngine.SceneManagement.SceneManager.GetSceneByPath(path);
+                        if (EditorApplication.isPlayingOrWillChangePlaymode) sb.AppendLine("SKIPPED: Unity is in Play mode");
+                        else if (sc.isLoaded && sc.isDirty) sb.AppendLine("SKIPPED: Loading is open with unsaved changes (save it, then run again)");
+                        else
+                        {
+                            bool opened = false;
+                            if (!sc.isLoaded) { sc = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(path, UnityEditor.SceneManagement.OpenSceneMode.Additive); opened = true; }
+                            global::TomatoSlam.SplashScreen splash = null;
+                            foreach (var r in sc.GetRootGameObjects()) { if (splash == null) splash = r.GetComponentInChildren<global::TomatoSlam.SplashScreen>(true); }
+                            bool done = splash != null && splash.TruckInEditor();
+                            sb.AppendLine("loading truck: " + done);
+                            if (done) { UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(sc); sb.AppendLine("scene saved = " + UnityEditor.SceneManagement.EditorSceneManager.SaveScene(sc)); }
                             if (opened) UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true);
                         }
                     }

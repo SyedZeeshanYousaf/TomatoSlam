@@ -80,6 +80,8 @@ namespace TomatoSlam
         [SerializeField] PaletteRenderer streetPalette;
         [Tooltip("Palette slots of the street surface (cobbles, curbs).")]
         [SerializeField] int[] streetSlots = new int[0];
+        [Tooltip("Separate ground object (its own material, so its colour can be set by hand). It turns red with the street. Leave empty to use only the palette slots.")]
+        [SerializeField] Renderer groundRenderer;
         [SerializeField] Color streetRed = new Color(0.66f, 0.11f, 0.06f);
         [Tooltip("Wet look of the reddened street (smoothness).")]
         [SerializeField, Range(0f, 1f)] float streetRedSmoothness = 0.7f;
@@ -150,6 +152,8 @@ namespace TomatoSlam
         float elapsed, floodElapsed, shownRedness = -1f;
         int groundMissesAtRoundStart, groundMissesAtFloodStart;
         Color[] streetBase;
+        Color groundBase; float groundBaseSmooth;
+        MaterialPropertyBlock groundBlock;
         MatchManager match;
         bool subscribed;
 
@@ -174,6 +178,13 @@ namespace TomatoSlam
             {
                 streetBase = new Color[streetSlots.Length];
                 for (int i = 0; i < streetSlots.Length; i++) streetBase[i] = streetPalette.GetColor(streetSlots[i]);
+            }
+            if (groundRenderer != null && groundRenderer.sharedMaterial != null)
+            {
+                var gm = groundRenderer.sharedMaterial;
+                groundBase = gm.HasProperty("_BaseColor") ? gm.GetColor("_BaseColor") : gm.color;
+                groundBaseSmooth = gm.HasProperty("_Smoothness") ? gm.GetFloat("_Smoothness") : 0.15f;
+                groundBlock = new MaterialPropertyBlock();
             }
         }
 
@@ -279,10 +290,19 @@ namespace TomatoSlam
 
         void ApplyStreetColor()
         {
-            if (streetPalette == null || streetBase == null) return;
+            bool palette = streetPalette != null && streetBase != null;
+            if (!palette && groundBlock == null) return;
             if (Mathf.Abs(StreetRedness - shownRedness) < 0.003f) return;
             shownRedness = StreetRedness;
             float k = StreetRedness * StreetRedness * (3f - 2f * StreetRedness);
+            if (groundBlock != null)   // the separate ground: its own colour (set in its material) fades to tomato red
+            {
+                groundRenderer.GetPropertyBlock(groundBlock);
+                groundBlock.SetColor("_BaseColor", Color.Lerp(groundBase, streetRed, k));
+                groundBlock.SetFloat("_Smoothness", Mathf.Lerp(groundBaseSmooth, streetRedSmoothness, k));
+                groundRenderer.SetPropertyBlock(groundBlock);
+            }
+            if (!palette) return;
             for (int i = 0; i < streetSlots.Length; i++)
             {
                 Color b = streetBase[i];

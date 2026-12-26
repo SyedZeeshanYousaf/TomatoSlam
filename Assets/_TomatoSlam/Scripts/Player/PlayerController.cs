@@ -62,6 +62,8 @@ namespace TomatoSlam
 
             if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame) SetCursorLocked(false);
             bool mouseActive = CursorLocked;
+            // keyboard (WASD / Shift / Space) also works on a computer while the on-screen touch controls are shown (the cursor is free then)
+            bool keyboardActive = mouseActive || !Application.isMobilePlatform;
 
             if (cam != null)
             {
@@ -86,7 +88,7 @@ namespace TomatoSlam
 
             // Movement
             Vector2 move = Vector2.zero;
-            if (keyboard != null && mouseActive)
+            if (keyboard != null && keyboardActive)
             {
                 if (keyboard.wKey.isPressed) move.y += 1f;
                 if (keyboard.sKey.isPressed) move.y -= 1f;
@@ -98,11 +100,11 @@ namespace TomatoSlam
             move = Vector2.ClampMagnitude(move, 1f);
 
             motor.MoveInput = cam.PlanarForward * move.y + cam.PlanarRight * move.x;
-            motor.Sprint = (keyboard != null && mouseActive && keyboard.leftShiftKey.isPressed) ||
+            motor.Sprint = (keyboard != null && keyboardActive && keyboard.leftShiftKey.isPressed) ||
                            (pad != null && pad.leftStickButton.isPressed);
             motor.TargetYaw = cam.Yaw;
 
-            if ((keyboard != null && mouseActive && keyboard.spaceKey.wasPressedThisFrame) ||
+            if ((keyboard != null && keyboardActive && keyboard.spaceKey.wasPressedThisFrame) ||
                 (pad != null && pad.buttonSouth.wasPressedThisFrame) || TouchInput.JumpPressed)
                 motor.Jump();
 
@@ -151,10 +153,11 @@ namespace TomatoSlam
         /// <summary>Online: only read the controls (the host applies them). Aim visuals stay local and instant.</summary>
         void GatherOnline(Keyboard keyboard, Mouse mouse, Gamepad pad, bool mouseActive)
         {
+            bool keyboardActive = mouseActive || !Application.isMobilePlatform;
             var s = LocalInput.State;
 
             Vector2 move = Vector2.zero;
-            if (keyboard != null && mouseActive)
+            if (keyboard != null && keyboardActive)
             {
                 if (keyboard.wKey.isPressed) move.y += 1f;
                 if (keyboard.sKey.isPressed) move.y -= 1f;
@@ -166,11 +169,11 @@ namespace TomatoSlam
             move = Vector2.ClampMagnitude(move, 1f);
 
             s.Move = cam.PlanarForward * move.y + cam.PlanarRight * move.x;
-            s.Sprint = (keyboard != null && mouseActive && keyboard.leftShiftKey.isPressed) ||
+            s.Sprint = (keyboard != null && keyboardActive && keyboard.leftShiftKey.isPressed) ||
                        (pad != null && pad.leftStickButton.isPressed);
             s.Yaw = cam.Yaw;
 
-            if ((keyboard != null && mouseActive && keyboard.spaceKey.wasPressedThisFrame) ||
+            if ((keyboard != null && keyboardActive && keyboard.spaceKey.wasPressedThisFrame) ||
                 (pad != null && pad.buttonSouth.wasPressedThisFrame) || TouchInput.JumpPressed) s.Jumps++;
 
             bool firePressed = (mouseActive && mouse != null && mouse.leftButton.wasPressedThisFrame) ||

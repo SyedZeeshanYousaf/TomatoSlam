@@ -7,8 +7,8 @@ using UnityEngine.UI;
 namespace TomatoSlam
 {
     /// <summary>
-    /// Left half of the screen. Drag = floating joystick (the base appears under the thumb, the knob follows).
-    /// Quick tap = throw a tomato, only if Tap To Throw is ticked (off: throwing is a tap on the right side).
+    /// Left half of the screen. Static joystick: it stays at its resting spot and only moves when you press on it.
+    /// Quick tap anywhere else on this half = throw a tomato (if Tap To Throw is ticked). Untick Static for a floating stick.
     /// </summary>
     public class VirtualJoystick : MonoBehaviour, IPointerDownHandler, IDragHandler, IPointerUpHandler
     {
@@ -17,8 +17,14 @@ namespace TomatoSlam
         [SerializeField] Image baseImg, knobImg;
         [SerializeField] Vector2 home;
 
+        [Header("Static joystick")]
+        [Tooltip("On: the stick stays at its resting spot and must be pressed there. Off: it appears under the thumb anywhere in the zone.")]
+        [SerializeField] bool isStatic = true;
+        [Tooltip("How far from the stick centre a press still grabs it (1 = the knob's travel radius).")]
+        [SerializeField, Range(1f, 2f)] float grabScale = 1.4f;
+
         [Header("Tap to throw")]
-        [Tooltip("A quick tap on this zone throws a tomato.")]
+        [Tooltip("A quick tap on this zone (outside the joystick when it is static) throws a tomato.")]
         [SerializeField] bool tapToThrow = false;
         [Tooltip("Longest touch (seconds) that still counts as a tap.")]
         [SerializeField, Range(0.05f, 0.6f)] float tapMaxTime = 0.25f;
@@ -64,6 +70,20 @@ namespace TomatoSlam
 
         public void OnPointerDown(PointerEventData e)
         {
+            if (isStatic)
+            {
+                RectTransformUtility.ScreenPointToLocalPointInRectangle(zone, e.position, e.pressEventCamera, out Vector2 zl);
+                Vector2 inZone = zl + zone.rect.size * zone.pivot;   // from the zone's bottom-left, like the stick's resting position
+                bool onStick = pointer == -100 && (inZone - home).magnitude <= Radius * grabScale;
+                if (!onStick)
+                {   // not on the stick: this finger can only tap to throw
+                    touches[e.pointerId] = new Touchdown { time = Time.unscaledTime, start = e.position, moved = 0f };
+                    return;
+                }
+                pointer = e.pointerId;   // the stick finger never throws
+                OnDrag(e);
+                return;
+            }
             touches[e.pointerId] = new Touchdown { time = Time.unscaledTime, start = e.position, moved = 0f };
             if (pointer != -100) return;   // a second finger: can only tap-throw
             pointer = e.pointerId;
