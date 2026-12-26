@@ -406,7 +406,6 @@ namespace TomatoSlam
             UpdateBanner();
             UpdateLocalPlayer(local);
             UpdateMissPanel(local);
-            roomText.text = NetBridge.IsOnline ? $"ROOM  {NetBridge.RoomCode}{(NetBridge.IsServer ? "   (you are host)" : "")}" : "";
             UpdateFeed();
             UpdateNameTags(local);
             UpdatePanels(local);

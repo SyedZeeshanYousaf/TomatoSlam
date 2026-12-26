@@ -5,7 +5,7 @@ using UnityEngine.UI;
 namespace TomatoSlam
 {
     /// <summary>
-    /// Title screen built from code: Play offline, Host / Join an online room (Photon Fusion),
+    /// Title screen built from code: Play against bots,
     /// difficulty and Quit, plus a splatted fighter on display.
     /// </summary>
     public class MainMenu : MonoBehaviour
@@ -13,8 +13,7 @@ namespace TomatoSlam
         [SerializeField] string arenaSceneName = "Arena";
 
         Text difficultyLabel, difficultyHint, statusText, controlsLabel;
-        InputField roomField, nameField;
-        Button hostButton, joinButton;
+        InputField nameField;
         readonly Image[] swatches = new Image[PlayerProfile.PartCount];
         TeamMember displayFighter;
         Transform menuRoot;
@@ -68,15 +67,8 @@ namespace TomatoSlam
             UIFactory.CreateHeading("Tagline", ribbon.transform, "¡LA TOMATINA!  ·  TEAM BATTLE", 26, UIFactory.Saffron, TextAnchor.MiddleCenter,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 1f), new Vector2(540f, 56f));
 
-            UIFactory.CreateButton("Play", p, "PLAY OFFLINE  4 v 4", new Vector2(0.5f, 1f), new Vector2(0f, -410f),
+            UIFactory.CreateButton("Play", p, "PLAY", new Vector2(0.5f, 1f), new Vector2(0f, -410f),
                 new Vector2(520f, 84f), UIFactory.TomatoRed, Play, 36);
-
-            // Online (Photon Fusion)
-            hostButton = UIFactory.CreateButton("Host", p, "HOST ONLINE GAME", new Vector2(0.5f, 1f), new Vector2(0f, -505f),
-                new Vector2(520f, 72f), UIFactory.Azul, Host, 30);
-            roomField = CreateRoomField(p, new Vector2(-135f, -590f), new Vector2(250f, 64f));
-            joinButton = UIFactory.CreateButton("Join", p, "JOIN", new Vector2(0.5f, 1f), new Vector2(135f, -590f),
-                new Vector2(250f, 64f), UIFactory.Azul, Join, 30);
 
             var difficultyButton = UIFactory.CreateButton("Difficulty", p, "", new Vector2(0.5f, 1f), new Vector2(0f, -680f),
                 new Vector2(520f, 66f), UIFactory.DarkButton, CycleDifficulty, 28);
@@ -98,58 +90,10 @@ namespace TomatoSlam
             help.horizontalOverflow = HorizontalWrapMode.Wrap;
             help.fontStyle = FontStyle.Normal;
 
-            bool online = NetBridge.Available;
-            hostButton.interactable = online;
-            joinButton.interactable = online;
-            roomField.interactable = online;
-            if (!online) NetBridge.Status = "Online play: import Photon Fusion 2 (see README)";
-        }
-
-        static InputField CreateRoomField(Transform parent, Vector2 position, Vector2 size)
-        {
-            var bg = UIFactory.CreateImage("RoomCode", parent, new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f),
-                position, size, new Color(0.97f, 0.96f, 0.93f), RuntimeSprites.Rounded);
-            bg.raycastTarget = true;
-            var text = UIFactory.CreateText("Text", bg.transform, "", 32, new Color(0.15f, 0.1f, 0.08f), TextAnchor.MiddleCenter,
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, size - new Vector2(16f, 8f));
-            text.supportRichText = false;
-            var placeholder = UIFactory.CreateText("Placeholder", bg.transform, "ROOM CODE", 24, new Color(0.45f, 0.4f, 0.36f),
-                TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, size - new Vector2(16f, 8f));
-
-            var field = bg.gameObject.AddComponent<InputField>();
-            field.textComponent = text;
-            field.placeholder = placeholder;
-            field.characterLimit = 4;
-            field.characterValidation = InputField.CharacterValidation.Alphanumeric;
-            field.onValidateInput += (t, i, c) => char.ToUpperInvariant(c);
-            return field;
         }
 
         void Update()
         {
-            if (statusText != null) statusText.text = NetBridge.Status;
-        }
-
-        void Host()
-        {
-            SaveName();
-            if (!NetBridge.Available) return;
-            NetBridge.Status = "Starting host...";
-            NetBridge.Host(NetBridge.NewRoomCode());
-        }
-
-        void Join()
-        {
-            SaveName();
-            if (!NetBridge.Available) return;
-            string code = roomField != null ? roomField.text.Trim().ToUpperInvariant() : "";
-            if (code.Length != 4)
-            {
-                NetBridge.Status = "Type the 4-letter room code from the host";
-                return;
-            }
-            NetBridge.Status = $"Joining room {code}...";
-            NetBridge.Join(code);
         }
 
         void OpenShop() => UnityEngine.SceneManagement.SceneManager.LoadScene("Shop");
@@ -181,7 +125,7 @@ namespace TomatoSlam
         {
             var d = GameSettings.Difficulty;
             if (difficultyLabel != null) difficultyLabel.text = $"DIFFICULTY: {GameSettings.Name(d)}";
-            if (difficultyHint != null) difficultyHint.text = GameSettings.Describe(d) + "  (host's choice online)";
+            if (difficultyHint != null) difficultyHint.text = GameSettings.Describe(d) + "";
         }
 
         // ------------------------------------------------------------------ player profile (name + avatar)

@@ -111,7 +111,6 @@ namespace TomatoSlam
             MoveInput = Vector3.zero;
             controller.enabled = true;
             puppetLastPos = position;
-            NetBridge.Teleported?.Invoke(this, position, yaw);
         }
     }
 }

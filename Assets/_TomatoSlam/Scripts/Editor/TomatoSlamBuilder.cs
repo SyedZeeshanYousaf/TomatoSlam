@@ -85,13 +85,6 @@ namespace TomatoSlam.EditorTools
                 Progress("Project settings", 0.95f);
                 ConfigureBuildSettings();
 
-                // Online: build NetFighter / NetMatch prefabs when Photon Fusion is imported (lives in Network/Editor).
-                var netBuilder = System.Type.GetType("TomatoSlam.Net.NetPrefabBuilder, Assembly-CSharp-Editor");
-                if (netBuilder != null)
-                {
-                    Progress("Building network prefabs", 0.95f);
-                    netBuilder.GetMethod("Build")?.Invoke(null, null);
-                }
                 ConfigurePlayerSettings();
                 SplashSetup.Apply(); // static launch splash (Tomato Slam logo on the Spanish street)
 

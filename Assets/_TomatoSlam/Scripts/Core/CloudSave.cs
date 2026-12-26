@@ -28,11 +28,6 @@ namespace TomatoSlam
         void SendPasswordReset(string email, Action<bool, string> done);
         /// <summary>Signs out and continues as a new guest.</summary>
         void LogOut(Action<bool> done);
-        /// <summary>
-        /// Signs in with a Google ID token. A guest is upgraded (progress kept); if that Google account already has a
-        /// Tomato Slam account, it signs in to it instead (switched = true, so its save must be loaded).
-        /// </summary>
-        void SignInWithGoogle(string idToken, Action<bool, string, bool> done);
     }
 
     /// <summary>One row of the global leaderboard.</summary>
@@ -324,80 +319,6 @@ namespace TomatoSlam
                     done(true, null);
                 }
             });
-        }
-
-        // ------------------------------------------------------------------ Google sign-in (Android)
-
-        /// <summary>
-        /// The "Web client ID" from Firebase Console > Authentication > Sign-in method > Google > Web SDK configuration.
-        /// Set by AccountPanel from its Inspector field.
-        /// </summary>
-        public static string GoogleWebClientId = "";
-
-        static Action<bool, string> googleDone;
-
-        /// <summary>Shows Google's account picker (Android phones only), then signs in to Firebase. done(ok, error).</summary>
-        public static void SignInWithGoogle(Action<bool, string> done)
-        {
-            if (Backend == null || !Ready) { done(false, "Offline: can't sign in right now."); return; }
-#if UNITY_ANDROID && !UNITY_EDITOR
-            if (string.IsNullOrEmpty(GoogleWebClientId)) { done(false, "Google sign-in is not set up (Web client ID missing)."); return; }
-            if (instance == null) { done(false, "Not ready yet, try again."); return; }
-            googleDone = done;
-            SetStatus("Google sign-in...", "showing the Google account picker");
-            try
-            {
-                using (var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
-                using (var activity = player.GetStatic<AndroidJavaObject>("currentActivity"))
-                using (var bridge = new AndroidJavaClass("com.gamebuzzz.tomatoslam.GoogleSignInBridge"))
-                    bridge.CallStatic("signIn", activity, GoogleWebClientId, instance.gameObject.name);
-            }
-            catch (Exception e)
-            {
-                googleDone = null;
-                SetStatus("Google sign-in failed", e.Message);
-                done(false, "Google sign-in is not available on this phone.");
-            }
-#else
-            done(false, "Google sign-in works on Android phones only.");
-#endif
-        }
-
-        // called by GoogleSignInBridge.java through UnitySendMessage (this object is named "CloudSave")
-        void OnGoogleIdToken(string idToken)
-        {
-            var done = googleDone;
-            googleDone = null;
-            if (done == null) return;
-            SetStatus("Google account chosen", "signing in to Firebase");
-            Backend.SignInWithGoogle(idToken, (ok, error, switched) =>
-            {
-                if (!ok) { SetStatus("Google sign-in failed", error); done(false, error); return; }
-                if (string.IsNullOrEmpty(PlayerProfile.SavedName) && !string.IsNullOrEmpty(AccountName))
-                    PlayerProfile.Name = AccountName; // use the Google name if the player never typed one
-                AccountChanged?.Invoke();
-                if (switched)
-                {
-                    SetStatus("Signed in with Google", "existing account " + Backend.UserId + "; loading its save");
-                    LoadAccountSave(done);
-                }
-                else
-                {
-                    SetStatus("Signed in with Google", "player id " + Backend.UserId + " (progress kept)");
-                    SaveNow();
-                    done(true, null);
-                }
-            });
-        }
-
-        void OnGoogleError(string message)
-        {
-            var done = googleDone;
-            googleDone = null;
-            if (done == null) return;
-            bool cancelled = message == "cancelled";
-            SetStatus(cancelled ? "Google sign-in cancelled" : "Google sign-in failed", cancelled ? null : message);
-            done(false, cancelled ? "Google sign-in cancelled." : "Google sign-in failed: " + message);
         }
 
         /// <summary>Signs out and continues as a new guest (this device keeps its save).</summary>

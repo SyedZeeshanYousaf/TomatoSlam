@@ -73,6 +73,10 @@ namespace TomatoSlam.EditorTools
                         PlayerPrefs.Save();
                         sb.AppendLine("Touch Controls = " + global::TomatoSlam.GameSettings.TouchControls);
                     }
+                    else if (line == "simple-cleanup" || line == "simple-cleanup force")   // single-player branch: removes Host/Join/RoomCode/Google/OR objects from the menu scenes
+                    {
+                        sb.AppendLine(global::TomatoSlam.EditorTools.SimpleCleanup.Run(line.EndsWith("force")));
+                    }
                     else if (line == "ground-split" || line == "ground-split force")   // Arena: the street ground becomes its own object with its own material (Ground_Street.mat)
                         sb.AppendLine(GroundSplit.Run(line.EndsWith("force")));
                     else if (line == "recompile")   // asks Unity to compile changed scripts right now (even when the editor is in the background)
@@ -272,13 +276,13 @@ namespace TomatoSlam.EditorTools
                             if (opened) UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true);
                         }
                     }
-                    else if (line == "throw-sound")   // Fighter + NetFighter prefabs: "Throw Sound" AudioSource with the Juicy Swish clip
+                    else if (line == "throw-sound")   // Fighter prefab: "Throw Sound" AudioSource with the Juicy Swish clip
                     {
                         const string clipPath = "Assets/_TomatoSlam/Audio/SFX/Throw/JuicySwish.wav";
                         var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(clipPath);
                         if (clip == null) sb.AppendLine("clip not found: " + clipPath);
                         else if (EditorApplication.isPlayingOrWillChangePlaymode) sb.AppendLine("SKIPPED: Unity is in Play mode");
-                        else foreach (var pp in new[] { "Assets/_TomatoSlam/Prefabs/Fighter.prefab", "Assets/_TomatoSlam/Network/Resources/NetFighter.prefab" })
+                        else foreach (var pp in new[] { "Assets/_TomatoSlam/Prefabs/Fighter.prefab" })
                         {
                             var rootGo = PrefabUtility.LoadPrefabContents(pp);
                             var thr = rootGo.GetComponentInChildren<global::TomatoSlam.TomatoThrower>(true);
@@ -457,7 +461,7 @@ namespace TomatoSlam.EditorTools
                             if (opened) UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true);
                         }
                     }
-                    else if (line == "red-cap")   // builds the Red Cap prefab + material and puts it on the Head of Fighter / NetFighter
+                    else if (line == "red-cap")   // builds the Red Cap prefab + material and puts it on the Head of Fighter
                     {
                         if (EditorApplication.isPlayingOrWillChangePlaymode) sb.AppendLine("SKIPPED: Unity is in Play mode");
                         else { sb.Append(global::TomatoSlam.RedCap.BuildAndAttachInEditor()); AssetDatabase.SaveAssets(); }

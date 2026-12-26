@@ -16,10 +16,7 @@ namespace TomatoSlam
     {
         const string CanvasName = "Account Canvas";
 
-        [Tooltip("Firebase Console > Authentication > Sign-in method > Google > Web SDK configuration > Web client ID")]
-        [SerializeField] string googleWebClientId = "578423982837-g53op69a01998ebsoi21uuudh0rekuhe.apps.googleusercontent.com";
-
-        Button accountButton, signUpButton, logInButton, logOutButton, closeButton, googleButton, forgotButton;
+        Button accountButton, signUpButton, logInButton, logOutButton, closeButton, forgotButton;
         const string LastEmailKey = "TomatoSlam.LastEmail";
         // message colours: bright on the brown panel, with a dark outline (see StyleMessage)
         static readonly Color OkColor = new Color(0.62f, 1f, 0.45f);
@@ -45,9 +42,7 @@ namespace TomatoSlam
             signUpButton.onClick.AddListener(SignUp);
             logInButton.onClick.AddListener(LogIn);
             logOutButton.onClick.AddListener(LogOut);
-            if (googleButton != null) googleButton.onClick.AddListener(Google);
             if (forgotButton != null) forgotButton.onClick.AddListener(ForgotPassword);
-            if (!string.IsNullOrEmpty(googleWebClientId)) CloudSave.GoogleWebClientId = googleWebClientId.Trim();
 
             CloudSave.AccountChanged += Refresh;
             panel.SetActive(false);
@@ -88,7 +83,6 @@ namespace TomatoSlam
             logInButton.gameObject.SetActive(!signedIn);
             logOutButton.gameObject.SetActive(signedIn);
             if (orText != null) orText.SetActive(!signedIn);
-            if (googleButton != null) googleButton.gameObject.SetActive(!signedIn);
             if (forgotButton != null) forgotButton.gameObject.SetActive(!signedIn);
             SetInteractable(online && !busy);
         }
@@ -98,28 +92,7 @@ namespace TomatoSlam
             signUpButton.interactable = on;
             logInButton.interactable = on;
             logOutButton.interactable = on;
-            if (googleButton != null) googleButton.interactable = on;
             if (forgotButton != null) forgotButton.interactable = on;
-        }
-
-        void Google()
-        {
-            busy = true;
-            SetInteractable(false);
-            messageText.color = UIFactory.Cream;
-            messageText.text = "Opening Google...";
-            CloudSave.SignInWithGoogle((ok, error) =>
-            {
-                busy = false;
-                if (ok)
-                {
-                    messageText.color = OkColor;
-                    messageText.text = "Signed in with Google!";
-                    UISfx.Ding(1.2f);
-                }
-                else ShowError(error);
-                Refresh();
-            });
         }
 
         // The first field (named "NameField" in the scene) is the EMAIL field.
@@ -215,7 +188,6 @@ namespace TomatoSlam
             logInButton = Find<Button>(r, "LogInButton");
             logOutButton = Find<Button>(r, "LogOutButton");
             closeButton = Find<Button>(r, "CloseButton");
-            googleButton = Find<Button>(r, "GoogleButton");   // optional
             forgotButton = Find<Button>(r, "ForgotButton");   // optional
             var or = Find<Transform>(r, "OrText");            // optional
             orText = or != null ? or.gameObject : null;
@@ -311,12 +283,6 @@ namespace TomatoSlam
             UIFactory.CreateButton("LogOutButton", t, "LOG OUT", new Vector2(0.5f, 0f), new Vector2(0f, 235f),
                 new Vector2(300f, 76f), UIFactory.DarkButton, null, 32);
 
-            UIFactory.CreateText("OrText", t, "-------------  OR  -------------", 26, UIFactory.Cream, TextAnchor.MiddleCenter,
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f), new Vector2(0f, 155f), new Vector2(660f, 36f));
-            var google = UIFactory.CreateButton("GoogleButton", t, "SIGN IN WITH GOOGLE", new Vector2(0.5f, 0f), new Vector2(0f, 75f),
-                new Vector2(520f, 76f), new Color(0.97f, 0.97f, 0.97f), null, 30);
-            var gl = google.GetComponentInChildren<Text>();
-            if (gl != null) gl.color = new Color(0.2f, 0.2f, 0.22f);
         }
 
         static void Field(Transform parent, string name, string placeholder, float y, bool password)

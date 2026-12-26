@@ -101,7 +101,6 @@ namespace TomatoSlam
             AddBodySplat(worldPoint);
             RednessChanged?.Invoke(Redness);
             AnyHit?.Invoke(this, attacker);
-            NetBridge.BodyHit?.Invoke(this, worldPoint, attacker);
 
             if (Redness >= 0.999f) Eliminate(attacker);
         }

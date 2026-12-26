@@ -94,7 +94,7 @@ namespace TomatoSlam
         }
 
         /// <summary>Creates the Red Cap prefab (red P-cap: rounded crown, button, curved peak) and puts it on the Head of
-        /// Fighter + NetFighter, sized from the head mesh, switched off. Returns a report.</summary>
+        /// Fighter, sized from the head mesh, switched off. Returns a report.</summary>
         public static string BuildAndAttachInEditor()
         {
             var sb = new System.Text.StringBuilder();
@@ -109,7 +109,7 @@ namespace TomatoSlam
                 sb.AppendLine("material created");
             }
 
-            foreach (var fp in new[] { "Assets/_TomatoSlam/Prefabs/Fighter.prefab", "Assets/_TomatoSlam/Network/Resources/NetFighter.prefab" })
+            foreach (var fp in new[] { "Assets/_TomatoSlam/Prefabs/Fighter.prefab" })
             {
                 var root = UnityEditor.PrefabUtility.LoadPrefabContents(fp);
                 try
@@ -158,11 +158,11 @@ namespace TomatoSlam
             return sb.ToString();
         }
 
-        /// <summary>Sets the cap mesh (LOW) transform on Fighter + NetFighter + Red Cap.prefab and re-sizes the hit box to it.</summary>
+        /// <summary>Sets the cap mesh (LOW) transform on Fighter + Red Cap.prefab and re-sizes the hit box to it.</summary>
         public static string SetModelTransformInEditor(Vector3 pos, Vector3 euler, float scale)
         {
             var sb = new System.Text.StringBuilder();
-            foreach (var fp in new[] { "Assets/_TomatoSlam/Prefabs/Fighter.prefab", "Assets/_TomatoSlam/Network/Resources/NetFighter.prefab", PrefabPath })
+            foreach (var fp in new[] { "Assets/_TomatoSlam/Prefabs/Fighter.prefab", PrefabPath })
             {
                 var root = UnityEditor.PrefabUtility.LoadPrefabContents(fp);
                 try

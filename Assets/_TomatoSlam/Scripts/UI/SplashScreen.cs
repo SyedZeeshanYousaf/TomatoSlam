@@ -67,7 +67,7 @@ namespace TomatoSlam
             "Change your colours in CUSTOMIZE, from the lobby.",
             "Out of tomatoes? Uncle Fumy's TOMATO SHOP has fresh ones.",
             "Win matches to earn XP and climb from Bronze to Tomato Legend.",
-            "Make an account (or use Google) to keep your progress on any phone."
+            "Make an account to keep your progress on any phone."
         };
 
         // The loading screen UI lives in the scene as normal objects under "Loading Canvas".

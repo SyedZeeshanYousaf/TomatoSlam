@@ -6,7 +6,7 @@ namespace TomatoSlam
     /// <summary>
     /// Who wears the red cap. At the end of every ROUND the top scorer so far on the leaderboard
     /// (splats x 10 + outs x 50) is saved; from the next round (and into the next match) that fighter wears the cap.
-    /// Host / offline only (online clients get it from NetFighter).
+    /// Host / offline only (single player).
     /// </summary>
     public static class CapKeeper
     {

@@ -142,7 +142,6 @@ namespace TomatoSlam
 
         void Update()
         {
-            if (NetBridge.IsClientOnly) return; // the host owns ammo, charging and throwing
 
             if (IsCharging) Charge = Mathf.Min(1f, Charge + Time.deltaTime / chargeTime);
 
@@ -263,7 +262,6 @@ namespace TomatoSlam
             Tomato tomato = Tomato.Spawn(tomatoPrefab, origin, UnityEngine.Random.rotation);
             tomato.Launch(velocity, member, baseRedness + fullChargeBonus * Mathf.Clamp01(charge), ownColliders);
             if (locked != null) tomato.HomeOn(locked, local);
-            NetBridge.TomatoLaunched?.Invoke(this, origin, velocity, locked);
             PlayThrowSound(charge);
             Ammo--;
         }
@@ -288,7 +286,7 @@ namespace TomatoSlam
         }
 
         /// <summary>The juicy swish as the tomato leaves the hand. A fully charged throw is a bit louder and deeper.
-        /// Also called on other players' screens in online matches (NetMatch.RPC_Tomato).</summary>
+        /// Also used for replaying a throw.</summary>
         public void PlayThrowSound(float charge = 0.5f)
         {
             if (throwSound == null || !GameSettings.SoundOn) return;   // Settings > Sound
@@ -323,7 +321,7 @@ namespace TomatoSlam
 
             // First round: the local player also gets the tomatoes bought in the shop (and the stock is used up).
             if (stockTaken) matchStartAmmo = 0;
-            else if (member != null && member.IsHuman && !NetBridge.IsClientOnly)
+            else if (member != null && member.IsHuman)
             {
                 stockTaken = true;
                 int bonus = ShopSystem.TakeStock();

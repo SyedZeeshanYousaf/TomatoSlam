@@ -159,35 +159,6 @@ namespace TomatoSlam
             });
         }
 
-        public void SignInWithGoogle(string idToken, Action<bool, string, bool> done)
-        {
-            Credential credential = GoogleAuthProvider.GetCredential(idToken, null);
-            var user = auth.CurrentUser;
-            if (user != null && user.IsAnonymous)
-            {
-                // guest -> Google account, same player id and save
-                user.LinkWithCredentialAsync(credential).ContinueWithOnMainThread(link =>
-                {
-                    if (!(link.IsFaulted || link.IsCanceled)) { done(true, null, false); return; }
-                    if (!IsAlreadyInUse(link.Exception)) { done(false, ErrorText(link.Exception), false); return; }
-                    // this Google account already has a Tomato Slam account: switch to it
-                    SignInGoogleCredential(GoogleAuthProvider.GetCredential(idToken, null), done);
-                });
-                return;
-            }
-            SignInGoogleCredential(credential, done);
-        }
-
-        void SignInGoogleCredential(Credential credential, Action<bool, string, bool> done)
-        {
-            string before = UserId;
-            auth.SignInWithCredentialAsync(credential).ContinueWithOnMainThread(t =>
-            {
-                if (t.IsFaulted || t.IsCanceled) { done(false, ErrorText(t.Exception), false); return; }
-                done(true, null, UserId != before);
-            });
-        }
-
         static bool IsAlreadyInUse(AggregateException e)
         {
             if (e == null) return false;

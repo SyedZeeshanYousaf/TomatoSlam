@@ -74,12 +74,6 @@ namespace TomatoSlam
                 cam.AddLook(look);
             }
 
-            if (NetBridge.IsOnline && cam != null)
-            {
-                GatherOnline(keyboard, mouse, pad, mouseActive);
-                return;
-            }
-
             if (!InputEnabled || !member.IsAlive || cam == null)
             {
                 StopActing();
@@ -149,60 +143,6 @@ namespace TomatoSlam
         }
 
         bool cancelledThisPress;
-
-        /// <summary>Online: only read the controls (the host applies them). Aim visuals stay local and instant.</summary>
-        void GatherOnline(Keyboard keyboard, Mouse mouse, Gamepad pad, bool mouseActive)
-        {
-            bool keyboardActive = mouseActive || !Application.isMobilePlatform;
-            var s = LocalInput.State;
-
-            Vector2 move = Vector2.zero;
-            if (keyboard != null && keyboardActive)
-            {
-                if (keyboard.wKey.isPressed) move.y += 1f;
-                if (keyboard.sKey.isPressed) move.y -= 1f;
-                if (keyboard.dKey.isPressed) move.x += 1f;
-                if (keyboard.aKey.isPressed) move.x -= 1f;
-            }
-            if (pad != null) move += pad.leftStick.ReadValue();
-            move += TouchInput.Move;
-            move = Vector2.ClampMagnitude(move, 1f);
-
-            s.Move = cam.PlanarForward * move.y + cam.PlanarRight * move.x;
-            s.Sprint = (keyboard != null && keyboardActive && keyboard.leftShiftKey.isPressed) ||
-                       (pad != null && pad.leftStickButton.isPressed);
-            s.Yaw = cam.Yaw;
-
-            if ((keyboard != null && keyboardActive && keyboard.spaceKey.wasPressedThisFrame) ||
-                (pad != null && pad.buttonSouth.wasPressedThisFrame) || TouchInput.JumpPressed) s.Jumps++;
-
-            bool firePressed = (mouseActive && mouse != null && mouse.leftButton.wasPressedThisFrame) ||
-                               (pad != null && pad.rightTrigger.wasPressedThisFrame) || TouchInput.FirePressed;
-            bool fireHeld = (mouseActive && mouse != null && mouse.leftButton.isPressed) ||
-                            (pad != null && pad.rightTrigger.isPressed) || TouchInput.FireHeld;
-            bool cancel = (mouseActive && mouse != null && mouse.rightButton.wasPressedThisFrame) ||
-                          (pad != null && pad.buttonEast.wasPressedThisFrame) || TouchInput.CancelPressed;
-
-            if (firePressed) { s.Fires++; cancelledThisPress = false; }
-            if (cancel) { s.Cancels++; cancelledThisPress = true; }
-            s.FireHeld = fireHeld;
-            s.Aim = cam.GetAimPoint(transform);
-            LocalInput.State = s;
-
-            var match = MatchManager.Instance;
-            bool canAct = member.IsAlive && match != null && match.State == MatchState.Playing;
-            bool aiming = canAct && fireHeld && !cancelledThisPress;
-            if (aiming && preview != null)
-            {
-                Vector3 v = Ballistics.SolveVelocity(thrower.ThrowOrigin, s.Aim, thrower.CurrentSpeed, Ballistics.Gravity);
-                preview.Show(thrower.ThrowOrigin, v, transform);
-            }
-            else if (preview != null)
-            {
-                preview.Hide();
-            }
-            cam.Aiming = aiming;
-        }
 
         void StopActing()
         {

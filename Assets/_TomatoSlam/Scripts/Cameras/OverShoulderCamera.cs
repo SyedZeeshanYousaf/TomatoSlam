@@ -142,7 +142,7 @@ namespace TomatoSlam
                 slowTimer -= udt;
                 float t = 1f - Mathf.Clamp01(slowTimer / slowMoDuration);       // 0 -> 1
                 float speed = t < 0.7f ? slowMoScale : Mathf.Lerp(slowMoScale, 1f, Mathf.SmoothStep(0f, 1f, (t - 0.7f) / 0.3f));
-                if (!NetBridge.IsOnline) SetTimeScale(speed);                  // online: never slow the shared match
+                SetTimeScale(speed);
                 if (slowTimer <= 0f) EndSlowMo();
                 fovKick = Mathf.MoveTowards(fovKick, 0f, udt * slowMoFovKick * 0.6f); // hold the zoom, ease out
             }
@@ -162,7 +162,7 @@ namespace TomatoSlam
         void EndSlowMo()
         {
             slowTimer = 0f;
-            if (!Mathf.Approximately(Time.timeScale, 1f) && !NetBridge.IsOnline) SetTimeScale(1f);
+            if (!Mathf.Approximately(Time.timeScale, 1f)) SetTimeScale(1f);
         }
 
         void LateUpdate()
