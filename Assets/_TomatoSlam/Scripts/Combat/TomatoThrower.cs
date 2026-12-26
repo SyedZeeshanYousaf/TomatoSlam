@@ -37,6 +37,14 @@ namespace TomatoSlam
         [Tooltip("Safety: launch anyway if the animation never reaches its release frame.")]
         [SerializeField] float maxReleaseDelay = 1f;
 
+        [Header("Click to throw (human players)")]
+        [Tooltip("Speed of a click throw (m/s). Faster = flatter, straighter to the crosshair.")]
+        [SerializeField] float clickSpeed = 28f;
+        [Tooltip("How red one click throw makes a shirt (0.12 = about 9 hits to be out).")]
+        [SerializeField, Range(0.02f, 0.5f)] float clickRedness = 0.12f;
+        [Tooltip("Hold the button: seconds between throws.")]
+        [SerializeField, Range(0.2f, 2f)] float holdInterval = 0.45f;
+
         [Header("Crosshair lock (human players)")]
         [Tooltip("If the crosshair point is on (or this close to) a living enemy, the tomato locks on and always hits.")]
         [SerializeField] bool crosshairLock = true;
@@ -70,17 +78,16 @@ namespace TomatoSlam
         Vector3 pendingTarget;
         float pendingCharge;
         float pendingDeadline;
+        Func<Vector3> liveAim;   // click throws: where the crosshair is when the tomato leaves the hand
 
         public int Ammo { get; private set; }
-        /// <summary>Tomatoes a match started with (100 + what was bought in Uncle Fumy's shop).</summary>
-        public int MaxAmmo => Mathf.Max(Capacity, matchStartAmmo);
+        /// <summary>Tomatoes a round starts with.</summary>
+        public int MaxAmmo => Capacity;
         /// <summary>Most tomatoes a fighter can carry: the difficulty's Start Tomatoes (Easy 25 .. Extreme 100), else Ammo Capacity.</summary>
         public int Capacity
         {
             get { var tune = TomatoFlood.Tuning; return tune != null && tune.startTomatoes > 0 ? tune.startTomatoes : ammoCapacity; }
         }
-        int matchStartAmmo;
-        bool stockTaken;
         public bool IsCharging { get; private set; }
         public float Charge { get; private set; }
         public bool NearCrate { get; private set; }
@@ -207,6 +214,21 @@ namespace TomatoSlam
         /// <summary>Instant throw without a charge (bots).</summary>
         public bool ThrowAt(Vector3 target, float charge) => StartThrow(target, charge, false);
 
+        public float HoldInterval => holdInterval;
+
+        /// <summary>
+        /// Click throw: starts at once, no charging. The aim is read again when the tomato leaves the hand,
+        /// so it goes where the camera points then, also while turning.
+        /// </summary>
+        public bool ThrowNow(Func<Vector3> aim)
+        {
+            if (aim == null || !CanThrow) return false;
+            liveAim = aim;
+            if (StartThrow(aim(), 0f, false)) return true;
+            liveAim = null;
+            return false;
+        }
+
         bool StartThrow(Vector3 target, float charge, bool fromCharge)
         {
             if (!CanThrow || tomatoPrefab == null)
@@ -237,12 +259,17 @@ namespace TomatoSlam
         {
             if (!hasPending) return;
             hasPending = false;
+            if (liveAim != null) pendingTarget = liveAim();
             if (member != null && member.IsAlive) Launch(pendingTarget, pendingCharge);
+            liveAim = null;
         }
 
         void Launch(Vector3 target, float charge)
         {
             if (Ammo <= 0) return;
+            bool click = liveAim != null;
+            float speed = click ? clickSpeed : SpeedFor(charge);
+            float redness = click ? clickRedness : baseRedness + fullChargeBonus * Mathf.Clamp01(charge);
             Vector3 origin = ThrowOrigin;
             TeamMember locked = FindLock(target, out bool onCap);
             Vector3 local = locked != null && onCap ? locked.Cap.LocalCentreIn(locked.transform) : new Vector3(0f, lockHeight, 0f);
@@ -258,9 +285,11 @@ namespace TomatoSlam
                     locked = null;
                 }
             }
-            Vector3 velocity = Ballistics.SolveVelocity(origin, target, SpeedFor(charge), Ballistics.Gravity);
+            Vector3 velocity = click && !Ballistics.InRange(origin, target, speed, Ballistics.Gravity)
+                ? (target - origin).normalized * speed   // sky or too far: straight along the crosshair
+                : Ballistics.SolveVelocity(origin, target, speed, Ballistics.Gravity);
             Tomato tomato = Tomato.Spawn(tomatoPrefab, origin, UnityEngine.Random.rotation);
-            tomato.Launch(velocity, member, baseRedness + fullChargeBonus * Mathf.Clamp01(charge), ownColliders);
+            tomato.Launch(velocity, member, redness, ownColliders);
             if (locked != null) tomato.HomeOn(locked, local);
             PlayThrowSound(charge);
             Ammo--;
@@ -293,7 +322,7 @@ namespace TomatoSlam
             charge = Mathf.Clamp01(charge);
             float vol = throwVolume * Mathf.Lerp(0.8f, 1f, charge);
             float pitch = Mathf.Lerp(1.05f, 0.92f, charge) + UnityEngine.Random.Range(-throwPitchVariation, throwPitchVariation);
-            if (throwAudio != null) { throwAudio.pitch = pitch; throwAudio.PlayOneShot(throwSound, vol); }
+            if (throwAudio != null) { throwAudio.pitch = pitch; throwAudio.PlayOneShot(throwSound, vol * GameSettings.SoundVolume); }
             else SplashAudio.Play(new[] { throwSound }, ThrowOrigin, vol, 3f, 30f, throwPitchVariation);
         }
 
@@ -316,25 +345,12 @@ namespace TomatoSlam
         public void Refill()
         {
             int before = Ammo;
-            int start = Capacity;
-            Ammo = start;
-
-            // First round: the local player also gets the tomatoes bought in the shop (and the stock is used up).
-            if (stockTaken) matchStartAmmo = 0;
-            else if (member != null && member.IsHuman)
-            {
-                stockTaken = true;
-                int bonus = ShopSystem.TakeStock();
-                if (bonus > 0)
-                {
-                    Ammo = start + bonus;
-                    matchStartAmmo = Ammo;
-                }
-            }
+            Ammo = Capacity;
             restockTimer = 0f;
             hasPending = false;
+            liveAim = null;
             CancelCharge();
-            LogAmmoUp(before, "new round refill" + (matchStartAmmo > 0 ? " + shop stock" : ""));
+            LogAmmoUp(before, "new round refill");
         }
     }
 }

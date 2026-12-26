@@ -200,6 +200,13 @@ namespace TomatoSlam
             RednessChanged?.Invoke(Redness);
         }
 
+        /// <summary>The shirt colour at 0% red (the team colour).</summary>
+        public void SetCleanColor(Color c)
+        {
+            cleanColor = c;
+            ApplyTint();
+        }
+
         void ApplyTint()
         {
             Color c = Color.Lerp(cleanColor, soakedColor, Mathf.SmoothStep(0f, 1f, Redness));

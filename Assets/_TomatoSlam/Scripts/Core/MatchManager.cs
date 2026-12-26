@@ -26,11 +26,12 @@ namespace TomatoSlam
         [Header("Setup")]
         [SerializeField] TeamMember fighterPrefab;
         [SerializeField] Transform[] blueSpawns;
-        [SerializeField] Transform[] yellowSpawns;
+        [SerializeField, UnityEngine.Serialization.FormerlySerializedAs("yellowSpawns")] Transform[] whiteSpawns;
         [SerializeField, Range(1, 8)] int playersPerTeam = 4;
 
         [Header("Rules")]
-        [SerializeField] float roundDuration = 150f;
+        [Tooltip("Seconds per round. 0 = no time limit: a round ends when one whole team is out.")]
+        [SerializeField, Min(0f)] float roundDuration = 0f;
         [SerializeField] int roundsToWin = 2;
         [SerializeField] float countdownDuration = 3f;
         [SerializeField] float roundEndDelay = 4f;
@@ -39,14 +40,14 @@ namespace TomatoSlam
         [SerializeField] string menuSceneName = "GameLobby";
 
         [Header("Names")]
-        [SerializeField] string[] blueNames = { "You", "Ana", "Marco", "Sofia", "Pablo", "Lucia", "Mateo", "Irene" };
-        [SerializeField] string[] yellowNames = { "Luca", "Elena", "Diego", "Carmen", "Javier", "Rosa", "Hugo", "Nerea" };
+        [SerializeField] string[] blueNames = { "Carlos", "Ana", "Marco", "Sofia", "Pablo", "Lucia", "Mateo", "Irene" };
+        [SerializeField, UnityEngine.Serialization.FormerlySerializedAs("yellowNames")] string[] whiteNames = { "Luca", "Elena", "Diego", "Carmen", "Javier", "Rosa", "Hugo", "Nerea" };
 
         readonly List<TeamMember> fighters = new List<TeamMember>();
         readonly Dictionary<TeamMember, int> spawnSlot = new Dictionary<TeamMember, int>();
         OverShoulderCamera cam;
         int blueWins;
-        int yellowWins;
+        int whiteWins;
 
         public IReadOnlyList<TeamMember> Fighters => fighters;
         public TeamMember LocalPlayer { get; private set; }
@@ -59,18 +60,18 @@ namespace TomatoSlam
         public Team? LastRoundWinner { get; private set; }
         public Team? MatchWinner { get; private set; }
 
-        public int Wins(Team team) => team == Team.Blue ? blueWins : yellowWins;
+        public int Wins(Team team) => team == Team.Blue ? blueWins : whiteWins;
 
         /// <summary>(victim, attacker or null)</summary>
         public event Action<TeamMember, TeamMember> Elimination;
         public event Action<MatchState> StateChanged;
 
         /// <summary>Editor/builder hook.</summary>
-        public void Configure(TeamMember prefab, Transform[] blue, Transform[] yellow)
+        public void Configure(TeamMember prefab, Transform[] blue, Transform[] white)
         {
             fighterPrefab = prefab;
             blueSpawns = blue;
-            yellowSpawns = yellow;
+            whiteSpawns = white;
         }
 
         void Awake() => Instance = this;
@@ -117,14 +118,14 @@ namespace TomatoSlam
             for (int t = 0; t < 2; t++)
             {
                 Team team = (Team)t;
-                Transform[] spawns = team == Team.Blue ? blueSpawns : yellowSpawns;
-                string[] names = team == Team.Blue ? blueNames : yellowNames;
+                Transform[] spawns = team == Team.Blue ? blueSpawns : whiteSpawns;
+                string[] names = team == Team.Blue ? blueNames : whiteNames;
 
                 for (int i = 0; i < playersPerTeam; i++)
                 {
                     GetSpawn(spawns, i, out Vector3 pos, out Quaternion rot);
                     TeamMember fighter = Instantiate(fighterPrefab, pos, rot);
-                    bool human = team == Team.Blue && i == 0;
+                    bool human = team == GameSettings.PlayerTeam && i == 0;
                     string fighterName = human ? PlayerProfile.Name
                         : i < names.Length ? names[i] : $"{TeamInfo.GetName(team)} {i + 1}";
                     fighter.Setup(team, fighterName, human);
@@ -180,7 +181,7 @@ namespace TomatoSlam
                 SetControls(true);
                 SetState(MatchState.Playing);
 
-                while (TimeLeft > 0f && AliveCount(Team.Blue) > 0 && AliveCount(Team.Yellow) > 0)
+                while ((roundDuration <= 0f || TimeLeft > 0f) && AliveCount(Team.Blue) > 0 && AliveCount(Team.White) > 0)
                 {
                     TimeLeft = Mathf.Max(0f, TimeLeft - Time.deltaTime);
                     yield return null;
@@ -190,11 +191,11 @@ namespace TomatoSlam
                 CapKeeper.SaveTopScorer(fighters);   // top scorer so far wears the red cap from the next round
                 LastRoundWinner = DecideRoundWinner();
                 if (LastRoundWinner == Team.Blue) blueWins++;
-                else if (LastRoundWinner == Team.Yellow) yellowWins++;
+                else if (LastRoundWinner == Team.White) whiteWins++;
 
-                if (blueWins >= roundsToWin || yellowWins >= roundsToWin)
+                if (blueWins >= roundsToWin || whiteWins >= roundsToWin)
                 {
-                    MatchWinner = blueWins >= roundsToWin ? Team.Blue : Team.Yellow;
+                    MatchWinner = blueWins >= roundsToWin ? Team.Blue : Team.White;
                     SetState(MatchState.MatchOver);
                     yield break;
                 }
@@ -207,17 +208,17 @@ namespace TomatoSlam
         Team? DecideRoundWinner()
         {
             int blue = AliveCount(Team.Blue);
-            int yellow = AliveCount(Team.Yellow);
+            int white = AliveCount(Team.White);
 
-            if (blue == 0 && yellow == 0) return null;
-            if (blue == 0) return Team.Yellow;
-            if (yellow == 0) return Team.Blue;
-            if (blue != yellow) return blue > yellow ? Team.Blue : Team.Yellow;
+            if (blue == 0 && white == 0) return null;
+            if (blue == 0) return Team.White;
+            if (white == 0) return Team.Blue;
+            if (blue != white) return blue > white ? Team.Blue : Team.White;
 
             float blueRed = AverageRedness(Team.Blue);
-            float yellowRed = AverageRedness(Team.Yellow);
-            if (Mathf.Abs(blueRed - yellowRed) < 0.001f) return null;
-            return blueRed < yellowRed ? Team.Blue : Team.Yellow;
+            float whiteRed = AverageRedness(Team.White);
+            if (Mathf.Abs(blueRed - whiteRed) < 0.001f) return null;
+            return blueRed < whiteRed ? Team.Blue : Team.White;
         }
 
         void ResetRound()
@@ -229,7 +230,7 @@ namespace TomatoSlam
             foreach (var f in fighters)
             {
                 if (f == null) continue;
-                Transform[] spawns = f.Team == Team.Blue ? blueSpawns : yellowSpawns;
+                Transform[] spawns = f.Team == Team.Blue ? blueSpawns : whiteSpawns;
                 GetSpawn(spawns, spawnSlot[f], out Vector3 pos, out Quaternion rot);
 
                 if (f.Health != null) f.Health.ResetState();

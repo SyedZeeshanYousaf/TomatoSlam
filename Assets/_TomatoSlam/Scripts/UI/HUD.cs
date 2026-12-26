@@ -42,9 +42,10 @@ namespace TomatoSlam
         [SerializeField] RectTransform canvasRect;
         [SerializeField] RectTransform tagRoot, tagTemplate;
 
-        [SerializeField] Text timerText, roundText, blueCountText, yellowCountText;
+        [SerializeField] Text timerText, roundText, blueCountText;
+        [SerializeField, UnityEngine.Serialization.FormerlySerializedAs("yellowCountText")] Text whiteCountText;
         [SerializeField] List<Image> bluePips = new List<Image>();
-        [SerializeField] List<Image> yellowPips = new List<Image>();
+        [SerializeField, UnityEngine.Serialization.FormerlySerializedAs("yellowPips")] List<Image> whitePips = new List<Image>();
 
         [SerializeField] Text bannerText, promptText, ammoText, rednessText;
         [SerializeField] Text missYouText, missAllText, floodText, roomText;
@@ -90,7 +91,7 @@ namespace TomatoSlam
             else UIFactory.EnsureEventSystem();
 
             EnsurePips(Team.Blue, bluePips);
-            EnsurePips(Team.Yellow, yellowPips);
+            EnsurePips(Team.White, whitePips);
             WireButtons();
             if (mobile != null) mobile.OnPause = () => touchPauseOpen = true;
 
@@ -141,7 +142,7 @@ namespace TomatoSlam
                 UnityEditor.Undo.DestroyObjectImmediate(old.gameObject);
             }
             UnityEditor.Undo.RecordObject(this, "Build HUD");
-            bluePips.Clear(); yellowPips.Clear(); crossParts.Clear();
+            bluePips.Clear(); whitePips.Clear(); crossParts.Clear();
             feedBackgrounds.Clear(); feedDots.Clear(); feedTexts.Clear();
             BuildUI();
             UnityEditor.Undo.RegisterCreatedObjectUndo(canvasRect.gameObject, "Build HUD");
@@ -203,7 +204,7 @@ namespace TomatoSlam
 
             int pips = MatchManager.Instance != null ? MatchManager.Instance.PlayersPerTeam : 4;
             BuildTeamPanel(root, Team.Blue, new Vector2(0f, 1f), new Vector2(32f, -28f), pips, bluePips, out blueCountText);
-            BuildTeamPanel(root, Team.Yellow, new Vector2(1f, 1f), new Vector2(-32f, -28f), pips, yellowPips, out yellowCountText);
+            BuildTeamPanel(root, Team.White, new Vector2(1f, 1f), new Vector2(-32f, -28f), pips, whitePips, out whiteCountText);
 
             // Timer
             var timerPanel = UIFactory.CreatePanel("TimerPanel", root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
@@ -419,10 +420,10 @@ namespace TomatoSlam
             int seconds = Mathf.CeilToInt(match.TimeLeft);
             timerText.text = $"{seconds / 60}:{seconds % 60:00}";
             timerText.color = match.State == MatchState.Playing && seconds <= 10 ? UIFactory.TomatoRed : Color.white;
-            roundText.text = $"RONDA {match.Round}     {match.Wins(Team.Blue)} - {match.Wins(Team.Yellow)}";
+            roundText.text = $"RONDA {match.Round}     {match.Wins(Team.Blue)} - {match.Wins(Team.White)}";
 
             FillPips(Team.Blue, bluePips, blueCountText);
-            FillPips(Team.Yellow, yellowPips, yellowCountText);
+            FillPips(Team.White, whitePips, whiteCountText);
         }
 
         void FillPips(Team team, List<Image> pips, Text countText)
@@ -626,7 +627,7 @@ namespace TomatoSlam
                 matchOverTitle.text = won ? "¡VICTORIA!" : "¡DERROTA!";
                 matchOverTitle.color = won ? UIFactory.Saffron : UIFactory.Cream;
                 matchOverScore.text =
-                    $"{(won ? "YOU WIN" : "YOU LOSE")}  ·  TEAM {TeamInfo.GetName(winner)} WINS  {match.Wins(Team.Blue)} - {match.Wins(Team.Yellow)}";
+                    $"{(won ? "YOU WIN" : "YOU LOSE")}  ·  TEAM {TeamInfo.GetName(winner)} WINS  {match.Wins(Team.Blue)} - {match.Wins(Team.White)}";
             }
         }
 

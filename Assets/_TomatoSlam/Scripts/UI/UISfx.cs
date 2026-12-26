@@ -90,7 +90,7 @@ namespace TomatoSlam
             var src = sources[next];
             next = (next + 1) % sources.Length;
             src.pitch = pitch;
-            src.PlayOneShot(clip, volume * Volume);
+            src.PlayOneShot(clip, volume * Volume * GameSettings.SoundVolume);
         }
 
 #if UNITY_EDITOR

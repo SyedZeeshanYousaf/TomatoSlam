@@ -5,9 +5,8 @@ using UnityEngine;
 namespace TomatoSlam.EditorTools
 {
     /// <summary>
-    /// Sets the app's package name to the one registered in Firebase (com.gamebuzzz.tomatoslam) when the project
+    /// Sets the app's package name to com.gamebuzzz.tomatoslam when the project
     /// still has Unity's template default. Runs when scripts load; does nothing once the name is set.
-    /// Firebase (google-services.json) only accepts this package name.
     /// </summary>
     [InitializeOnLoad]
     static class ProjectIdentity

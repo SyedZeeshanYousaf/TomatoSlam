@@ -183,7 +183,7 @@ namespace TomatoSlam
             return t;
         }
 
-        static Button MakeButton(Image img)
+        public static Button MakeButton(Image img)
         {
             var button = img.gameObject.AddComponent<Button>();
             var colors = button.colors;

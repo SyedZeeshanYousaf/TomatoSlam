@@ -40,14 +40,14 @@ namespace TomatoSlam
             fireFrame = jumpFrame = cancelFrame = -1; look = Vector2.zero;
         }
 
-        /// <summary>Should touch controls be shown? (Settings: Auto = phones/tablets and touch screens.)</summary>
+        /// <summary>Should touch controls be shown? (Auto = phones and tablets, also in their browser.)</summary>
         public static bool ShouldShow()
         {
             switch (GameSettings.TouchControls)
             {
                 case TouchControlsMode.On: return true;
                 case TouchControlsMode.Off: return false;
-                default: return Application.isMobilePlatform || Touchscreen.current != null;
+                default: return Application.isMobilePlatform;   // a computer (also in the browser, also with a touch screen) uses the mouse
             }
         }
     }
@@ -66,7 +66,7 @@ namespace TomatoSlam
         [SerializeField] GameObject cancelButton;
         [SerializeField] CanvasGroup group;
         [SerializeField] TouchButton throwTouch, cancelTouch, jumpTouch, pauseTouch, boardTouch;
-        [Tooltip("Show the big THROW button (hold to charge). Off = tap the right half to throw (drag there to look).")]
+        [Tooltip("Show the big THROW button (tap = throw, hold = keep throwing, slide = aim).")]
         [SerializeField] bool throwButton = false;
 
         // Touch layout: left half = static joystick + tap to throw; right half = drag to look.
@@ -148,7 +148,7 @@ namespace TomatoSlam
             var jump = RoundButton("Jump", new Vector2(1f, 0f), new Vector2(-470f, 200f), 140f, UIFactory.Azul, "JUMP", 26);
             jumpTouch = jump.gameObject.AddComponent<TouchButton>();
 
-            // PAUSE + LEADERBOARD (top right, under the yellow team panel)
+            // PAUSE + LEADERBOARD (top right, under the white team panel)
             var pause = RoundButton("Pause", new Vector2(1f, 1f), new Vector2(-82f, -205f), 92f, UIFactory.DarkButton, "II", 34);
             pauseTouch = pause.gameObject.AddComponent<TouchButton>();
             var board = RoundButton("Board", new Vector2(1f, 1f), new Vector2(-190f, -205f), 92f, UIFactory.DarkButton, "", 30);
@@ -287,7 +287,6 @@ namespace TomatoSlam
             var match = MatchManager.Instance;
             var local = match != null ? match.LocalPlayer : null;
             bool alive = local != null && local.IsAlive;
-            bool playing = match != null && match.State == MatchState.Playing;
 
             group.alpha = Mathf.MoveTowards(group.alpha, alive ? 1f : 0.35f, Time.unscaledDeltaTime * 3f);
             bool hideForBoard = match != null && (match.State == MatchState.MatchOver);
@@ -299,7 +298,7 @@ namespace TomatoSlam
             throwCharge.fillAmount = charging ? Mathf.Max(0.03f, thrower.Charge) : 0f;
             float pulse = charging ? 1f + 0.05f * Mathf.Sin(Time.unscaledTime * 18f) * thrower.Charge : 1f;
             throwFace.rectTransform.localScale = new Vector3(pulse, pulse, 1f);
-            cancelButton.SetActive(playing && TouchInput.FireHeld);
+            if (cancelButton.activeSelf) cancelButton.SetActive(false);   // throws are instant: nothing to cancel
         }
 
         void OnDestroy()

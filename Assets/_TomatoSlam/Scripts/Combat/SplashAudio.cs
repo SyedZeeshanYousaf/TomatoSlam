@@ -46,7 +46,7 @@ namespace TomatoSlam
             source.minDistance = minDistance;
             source.maxDistance = maxDistance;
             source.pitch = 1f + Random.Range(-pitchVariation, pitchVariation);
-            source.PlayOneShot(clip, volume);
+            source.PlayOneShot(clip, volume * GameSettings.SoundVolume);
         }
 
         static void EnsurePool()

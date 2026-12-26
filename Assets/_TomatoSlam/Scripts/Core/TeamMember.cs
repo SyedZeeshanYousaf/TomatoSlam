@@ -15,7 +15,7 @@ namespace TomatoSlam
         [SerializeField] string displayName = "Player";
         [SerializeField] bool isHuman;
 
-        [Tooltip("Renderers tinted with the team colour (headband, wristbands). Shirts stay white so the red shows.")]
+        [Tooltip("Renderers tinted with the team colour (headband, wristbands). The shirt gets it too, see RednessHealth.SetCleanColor.")]
         [SerializeField] Renderer[] teamColorRenderers;
 
         [Tooltip("Single-mesh fighters: the bands are a slot of this palette.")]
@@ -59,6 +59,13 @@ namespace TomatoSlam
             ApplyTeamColor();
         }
 
+        /// <summary>Changes only the team (shirt + bands), e.g. the fighter in the lobby.</summary>
+        public void SetTeam(Team newTeam)
+        {
+            team = newTeam;
+            ApplyTeamColor();
+        }
+
         /// <summary>Dress this fighter in a player's look (skin, hair, trousers, shoes).</summary>
         public void SetLook(int look)
         {
@@ -79,6 +86,8 @@ namespace TomatoSlam
 
         void ApplyTeamColor()
         {
+            var health = Health != null ? Health : GetComponent<RednessHealth>();
+            if (health != null) health.SetCleanColor(TeamInfo.GetShirtColor(team));
             if (palette != null && teamSlot >= 0) palette.SetColor(teamSlot, TeamColor);
             if (teamColorRenderers == null) return;
             if (block == null) block = new MaterialPropertyBlock();

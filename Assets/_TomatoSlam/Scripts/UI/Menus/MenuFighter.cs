@@ -32,6 +32,14 @@ namespace TomatoSlam
             member = GetComponent<TeamMember>();
             baseYaw = transform.eulerAngles.y;
             ApplyLook();
+            ApplyTeam();
+        }
+
+        /// <summary>Wears the shirt of the team picked in the lobby.</summary>
+        public void ApplyTeam()
+        {
+            if (member == null) member = GetComponent<TeamMember>();
+            if (member != null) member.SetTeam(GameSettings.PlayerTeam);
         }
 
         /// <summary>Re-dress with the saved look (call after changing colours).</summary>

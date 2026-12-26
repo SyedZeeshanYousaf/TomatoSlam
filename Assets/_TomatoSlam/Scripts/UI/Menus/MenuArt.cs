@@ -32,13 +32,14 @@ namespace TomatoSlam
         public const string IconPlay = "Icon_Play", IconPad = "Icon_Gamepad", IconTicket = "Icon_Ticket",
             IconGear = "Icon_Gear", IconDoor = "Icon_Door", IconCoin = "Icon_Coin", IconCar = "Icon_Car",
             IconBack = "Icon_Back", IconHanger = "Icon_Hanger", IconLeft = "Icon_ChevronLeft",
-            IconRight = "Icon_ChevronRight", IconTomato = "Icon_Tomato", IconUser = "Icon_User", IconStar = "Icon_Star", IconHome = "Icon_Home";
+            IconRight = "Icon_ChevronRight", IconTomato = "Icon_Tomato", IconUser = "Icon_User", IconStar = "Icon_Star", IconHome = "Icon_Home",
+            IconShirt = "Icon_Shirt";                      // white T-shirt (256 x 256), tinted with the team colour
 
         public static readonly string[] All =
         {
             WoodBoard, Plank, Gloss, Pill, Square, Field, Shadow, Swatch,
             IconPlay, IconPad, IconTicket, IconGear, IconDoor, IconCoin, IconCar, IconBack, IconHanger,
-            IconLeft, IconRight, IconTomato, IconUser, IconStar, IconHome
+            IconLeft, IconRight, IconTomato, IconUser, IconStar, IconHome, IconShirt
         };
 
         // ------------------------------------------------------------------ drawing core (plain maths)
@@ -112,6 +113,22 @@ namespace TomatoSlam
             return s * Mathf.Sqrt(d);
         }
 
+        static Canvas DrawShirt()
+        {
+            var cv = new Canvas(256, 256);
+            var v = new[]
+            {
+                new Vector2(98, 224), new Vector2(62, 212), new Vector2(18, 148), new Vector2(56, 122), new Vector2(74, 146), new Vector2(74, 30),
+                new Vector2(182, 30), new Vector2(182, 146), new Vector2(200, 122), new Vector2(238, 148), new Vector2(194, 212), new Vector2(158, 224),
+                new Vector2(146, 206), new Vector2(128, 200), new Vector2(110, 206)
+            };
+            cv.Fill(p => Poly(p, v) - 11f, new Color(0.20f, 0.10f, 0.05f), 1.5f);                 // outline
+            cv.Fill(p => Poly(p, v) - 3f, p => Color.Lerp(new Color(0.84f, 0.84f, 0.84f), Color.white, Mathf.Clamp01((p.y - 30f) / 120f)), 1.5f);
+            cv.Fill(p => Seg(p, new Vector2(76, 150), new Vector2(82, 176), 2f), new Color(0.2f, 0.1f, 0.05f, 0.35f), 1.5f);   // sleeve seams
+            cv.Fill(p => Seg(p, new Vector2(180, 150), new Vector2(174, 176), 2f), new Color(0.2f, 0.1f, 0.05f, 0.35f), 1.5f);
+            return cv;
+        }
+
         static Vector2 Rot(Vector2 p, Vector2 c, float deg)
         {
             float a = deg * Mathf.Deg2Rad, cs = Mathf.Cos(a), sn = Mathf.Sin(a);
@@ -162,6 +179,7 @@ namespace TomatoSlam
                 case Square: border = new Vector4(30, 30, 30, 30); return DrawWoodButton(96, 96, 22f);
                 case Field: border = new Vector4(30, 30, 30, 30); return DrawField(96);
                 case Shadow: border = new Vector4(56, 56, 56, 56); return DrawShadow(160);
+                case IconShirt: border = Vector4.zero; return DrawShirt();
                 case Swatch: border = new Vector4(20, 20, 20, 20); return DrawSwatch(64);
             }
             return DrawIcon(name);

@@ -73,7 +73,7 @@ namespace TomatoSlam
             {
                 Lines = new List<Line>(),
                 WinTeam = winTeam,
-                LoseTeam = winTeam == Team.Blue ? Team.Yellow : Team.Blue,
+                LoseTeam = winTeam == Team.Blue ? Team.White : Team.Blue,
             };
 
             bool firstWinnerGiven = false;
@@ -117,8 +117,8 @@ namespace TomatoSlam
             else new GameObject("Cash System").AddComponent<CashSystem>(); // prefab missing: builds itself
         }
 
-        /// <summary>Menus with their own cash badge (lobby, customization) hide the corner badge.</summary>
-        public static bool WalletBadgeVisible = true;
+        /// <summary>Simple version: cash is still counted and saved, but never shown (no corner badge, no prize panel). Set to true to bring both back.</summary>
+        public static bool ShowCash = false;
 
         [Header("Saved UI (filled when the prefab is made)")]
         [SerializeField] Canvas canvas;
@@ -196,7 +196,7 @@ namespace TomatoSlam
         {
             var match = MatchManager.Instance;
 
-            if (walletBadge.activeSelf != WalletBadgeVisible) walletBadge.SetActive(WalletBadgeVisible);
+            if (walletBadge.activeSelf != ShowCash) walletBadge.SetActive(ShowCash);
             int w = Wallet;
             if (w != lastShownWallet) { lastShownWallet = w; walletText.text = "CASH  " + Money(w); }
 
@@ -217,16 +217,16 @@ namespace TomatoSlam
                 if (res.Local != null) Wallet = Wallet + res.Local.Amount;
                 if (res.Local != null && res.Local.Member != null)
                 {
-                    // career stats, XP and rank (saved on the device, backed up online by CloudSave)
+                    // career stats, XP and rank and the 10 best matches (all saved on the device)
                     var me = res.Local.Member;
                     var st = MatchStats.For(me);
                     CareerStats.RecordMatch(st.Thrown, st.Hits, st.Misses, st.Outs, match.Wins(me.Team), Leaderboard.ScoreOf(me), res.Local.Winner);
-                    CloudSave.SaveNow();
+                    LocalLeaderboard.Add(Leaderboard.ScoreOf(me), st.Hits, st.Outs, res.Local.Winner, me.Team);
                 }
                 Fill(res);
-                UISfx.Ding(1.3f);
+                if (ShowCash) UISfx.Ding(1.3f);
             }
-            panel.SetActive(true);
+            panel.SetActive(ShowCash);
         }
 
         void Fill(Result r)

@@ -697,13 +697,13 @@ MonoBehaviour:
   timerText: {fileID: 345554203}
   roundText: {fileID: 276536020}
   blueCountText: {fileID: 1166502878}
-  yellowCountText: {fileID: 810343267}
+  whiteCountText: {fileID: 810343267}
   bluePips:
   - {fileID: 1237089753}
   - {fileID: 932919669}
   - {fileID: 121486121}
   - {fileID: 885721178}
-  yellowPips:
+  whitePips:
   - {fileID: 749242013}
   - {fileID: 2053754214}
   - {fileID: 1833625588}
@@ -5101,17 +5101,17 @@ RectTransform:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 423968790}
-  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 805567365}
+  m_Father: {fileID: 762559672}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
   m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: -112, y: -57.089966}
-  m_SizeDelta: {x: 384, y: 62.18}
+  m_AnchoredPosition: {x: 0, y: 0}
+  m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &423968792
 MonoBehaviour:
@@ -6889,7 +6889,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Text
   m_Material: {fileID: 0}
-  m_Color: {r: 1, g: 0.89, b: 0.54, a: 1}
+  m_Color: {r: 1, g: 0.98, b: 0.94, a: 1}
   m_RaycastTarget: 0
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -6909,7 +6909,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 1
     m_VerticalOverflow: 1
     m_LineSpacing: 1
-  m_Text: TEAM YELLOW
+  m_Text: TEAM WHITE
 --- !u!222 &587880181
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -7558,7 +7558,7 @@ MonoBehaviour:
   normalFov: 62
   aimFov: 50
   aimBlendSpeed: 6
-  minPitch: -30
+  minPitch: -50
   maxPitch: 55
   collisionRadius: 0.22
   pivotSmoothTime: 0.04
@@ -8532,19 +8532,19 @@ MonoBehaviour:
   - {fileID: 255507581}
   - {fileID: 726607345}
   - {fileID: 1990966254}
-  yellowSpawns:
+  whiteSpawns:
   - {fileID: 1106244197}
   - {fileID: 1446418840}
   - {fileID: 1319453920}
   - {fileID: 1995379401}
   playersPerTeam: 4
-  roundDuration: 150
+  roundDuration: 0
   roundsToWin: 2
   countdownDuration: 3
   roundEndDelay: 4
   menuSceneName: GameLobby
   blueNames:
-  - You
+  - Carlos
   - Ana
   - Marco
   - Sofia
@@ -8552,7 +8552,7 @@ MonoBehaviour:
   - Lucia
   - Mateo
   - Irene
-  yellowNames:
+  whiteNames:
   - Luca
   - Elena
   - Diego
@@ -8626,7 +8626,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 0.95, g: 0.72, b: 0.02, a: 1}
+  m_Color: {r: 0.97, g: 0.96, b: 0.93, a: 1}
   m_RaycastTarget: 0
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -8663,7 +8663,7 @@ GameObject:
   - component: {fileID: 762559674}
   - component: {fileID: 762559673}
   m_Layer: 0
-  m_Name: TeamYellow
+  m_Name: TeamWhite
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -8681,6 +8681,7 @@ RectTransform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
+  - {fileID: 423968791}
   - {fileID: 587880179}
   - {fileID: 749242012}
   - {fileID: 2053754213}
@@ -8933,8 +8934,7 @@ RectTransform:
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
-  m_Children:
-  - {fileID: 423968791}
+  m_Children: []
   m_Father: {fileID: 1135947844}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 1}
@@ -12236,7 +12236,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1106244197}
   m_Layer: 0
-  m_Name: YellowSpawn_1
+  m_Name: WhiteSpawn_1
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -14535,7 +14535,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1319453920}
   m_Layer: 0
-  m_Name: YellowSpawn_3
+  m_Name: WhiteSpawn_3
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -15920,7 +15920,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1446418840}
   m_Layer: 0
-  m_Name: YellowSpawn_2
+  m_Name: WhiteSpawn_2
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -17473,7 +17473,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 0.95, g: 0.72, b: 0.02, a: 1}
+  m_Color: {r: 0.97, g: 0.96, b: 0.93, a: 1}
   m_RaycastTarget: 0
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -19135,7 +19135,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 0.95, g: 0.72, b: 0.02, a: 1}
+  m_Color: {r: 0.97, g: 0.96, b: 0.93, a: 1}
   m_RaycastTarget: 0
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -20611,7 +20611,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1995379401}
   m_Layer: 0
-  m_Name: YellowSpawn_4
+  m_Name: WhiteSpawn_4
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -20650,7 +20650,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &1997145910
 RectTransform:
   m_ObjectHideFlags: 0
@@ -21256,7 +21256,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 0.95, g: 0.72, b: 0.02, a: 1}
+  m_Color: {r: 0.97, g: 0.96, b: 0.93, a: 1}
   m_RaycastTarget: 0
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -21844,7 +21844,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &2091741997
 RectTransform:
   m_ObjectHideFlags: 0

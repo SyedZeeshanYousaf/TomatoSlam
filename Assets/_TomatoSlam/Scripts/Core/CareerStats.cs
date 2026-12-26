@@ -5,7 +5,7 @@ namespace TomatoSlam
 {
     /// <summary>
     /// The player's career: matches, wins, hits, outs, best score, XP and rank tier.
-    /// Saved on the device (PlayerPrefs, as JSON) after every match and backed up online by <see cref="CloudSave"/>.
+    /// Saved on the device (PlayerPrefs, as JSON) after every match.
     /// XP rules and rank tiers are the constants below.
     /// </summary>
     public static class CareerStats
@@ -86,15 +86,8 @@ namespace TomatoSlam
             string before = RankName(d.xp);
             d.xp += LastMatchXp;
             Save();
-            Debug.Log($"[CloudSave] Match recorded: {(won ? "WIN" : "LOSS")}, rounds won {roundsWon}, hits {hits}, outs {outs}, " +
+            Debug.Log($"[Career] Match recorded: {(won ? "WIN" : "LOSS")}, rounds won {roundsWon}, hits {hits}, outs {outs}, " +
                       $"score {score}  ->  +{LastMatchXp} XP, total {d.xp} XP, rank {Rank}" + (Rank != before ? $" (RANK UP from {before}!)" : ""));
-        }
-
-        /// <summary>Replaces the whole career (used when a save is restored from the cloud).</summary>
-        public static void Replace(Data d)
-        {
-            cache = d ?? new Data();
-            Save();
         }
 
         public static void Save()

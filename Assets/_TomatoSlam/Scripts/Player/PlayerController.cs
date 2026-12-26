@@ -5,9 +5,9 @@ namespace TomatoSlam
 {
     /// <summary>
     /// Human input (keyboard + mouse, or gamepad) -> motor, thrower and camera.
-    /// Mouse: WASD move, Shift sprint, Space jump, hold Left Click to charge and release to throw,
-    /// Right Click cancels, Esc frees the cursor.
-    /// Gamepad: left stick move, right stick look, hold Right Trigger to throw, B cancels, A jumps.
+    /// Mouse: WASD move, mouse look, Left Click throws at the crosshair (hold = keep throwing), Shift sprint, Space jump,
+    /// Esc frees the cursor.
+    /// Gamepad: left stick move, right stick look, Right Trigger throws, A jumps.
     /// </summary>
     [RequireComponent(typeof(CharacterMotor), typeof(TomatoThrower), typeof(TeamMember))]
     public class PlayerController : MonoBehaviour
@@ -46,6 +46,8 @@ namespace TomatoSlam
         {
             cam = FindFirstObjectByType<OverShoulderCamera>();
             if (cam != null) cam.SetTarget(transform, true);
+            aimPoint = () => cam != null ? cam.GetAimPoint(transform) : transform.position + transform.forward * 20f;
+            if (preview != null) preview.Hide();
             SetCursorLocked(!TouchInput.ShouldShow()); // touch controls need a free pointer
         }
 
@@ -102,55 +104,34 @@ namespace TomatoSlam
                 (pad != null && pad.buttonSouth.wasPressedThisFrame) || TouchInput.JumpPressed)
                 motor.Jump();
 
-            // Throwing
+            // Throwing: one click = one tomato at the crosshair, at once. Holding the button keeps throwing.
             bool firePressed = (mouseActive && mouse != null && mouse.leftButton.wasPressedThisFrame) ||
                                (pad != null && pad.rightTrigger.wasPressedThisFrame) || TouchInput.FirePressed;
             bool fireHeld = (mouseActive && mouse != null && mouse.leftButton.isPressed) ||
                             (pad != null && pad.rightTrigger.isPressed) || TouchInput.FireHeld;
-            bool cancel = (mouseActive && mouse != null && mouse.rightButton.wasPressedThisFrame) ||
-                          (pad != null && pad.buttonEast.wasPressedThisFrame) || TouchInput.CancelPressed;
 
-            if (firePressed) thrower.BeginCharge();
+            if (firePressed) { clickUntil = Time.time + ClickBuffer; holding = true; }
+            if (!fireHeld) holding = false;
 
-            if (thrower.IsCharging)
+            bool wantThrow = Time.time <= clickUntil || (holding && Time.time >= nextHoldThrow);
+            if (wantThrow && thrower.ThrowNow(aimPoint))
             {
-                if (cancel)
-                {
-                    thrower.CancelCharge();
-                    if (preview != null) preview.Hide();
-                }
-                else
-                {
-                    Vector3 aim = cam.GetAimPoint(transform);
-                    if (!fireHeld)
-                    {
-                        thrower.ReleaseAt(aim);
-                        if (preview != null) preview.Hide();
-                    }
-                    else if (preview != null)
-                    {
-                        Vector3 v = Ballistics.SolveVelocity(thrower.ThrowOrigin, aim, thrower.CurrentSpeed, Ballistics.Gravity);
-                        preview.Show(thrower.ThrowOrigin, v, transform);
-                    }
-                }
+                clickUntil = -1f;
+                nextHoldThrow = Time.time + thrower.HoldInterval;
             }
-            else if (preview != null)
-            {
-                preview.Hide();
-            }
-
-            cam.Aiming = thrower.IsCharging;
         }
 
-        bool cancelledThisPress;
+        const float ClickBuffer = 0.25f;   // a click during the previous throw still counts
+        float clickUntil = -1f, nextHoldThrow;
+        bool holding;                      // the button went down in the game (not on a menu button) and is still down
+        System.Func<Vector3> aimPoint;
 
         void StopActing()
         {
             motor.MoveInput = Vector3.zero;
             motor.Sprint = false;
-            if (thrower.IsCharging) thrower.CancelCharge();
-            if (preview != null) preview.Hide();
-            if (cam != null) cam.Aiming = false;
+            holding = false;
+            clickUntil = -1f;
         }
     }
 }

@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -9,17 +8,15 @@ using UnityEngine.Rendering;
 namespace TomatoSlam.EditorTools
 {
     /// <summary>
-    /// Creates the two menu scenes that replace the old MainMenu scene, as normal editable scenes:
-    ///  - GameLobby: Arena plaza in 3D, drifting camera, your fighter, the lobby board, cash badge and account button.
-    ///  - CharacterCustomization: your fighter in the street (drag to turn) next to the YOUR PLAYER board.
-    /// Both are added to the Build Settings in place of MainMenu (the old MainMenu.unity file is left untouched).
-    /// Move the camera, fighter and UI freely afterwards; re-running this would replace the scenes.
+    /// Creates the menu scene that replaces the old MainMenu scene, as a normal editable scene:
+    ///  - GameLobby: Arena plaza in 3D, drifting camera, your fighter, the title sign and buttons.
+    /// It is added to the Build Settings in place of MainMenu (the old MainMenu.unity file is left untouched).
+    /// Move the camera, fighter and UI freely afterwards; re-running this would replace the scene.
     /// </summary>
     public static class MenuScenesBuilder
     {
         public const string SceneDir = "Assets/_TomatoSlam/Scenes";
         public const string LobbyPath = SceneDir + "/GameLobby.unity";
-        public const string CustomizePath = SceneDir + "/CharacterCustomization.unity";
 
         const string ArenaMeshPath = "Assets/_TomatoSlam/Art/Meshes/Arena_Environment.asset";
         const string EnvMaterialPath = "Assets/_TomatoSlam/Art/Materials/Environment_Palette.mat";
@@ -32,9 +29,8 @@ namespace TomatoSlam.EditorTools
         {
             MenuArt.EnsureAll();
             BuildLobby();
-            BuildCustomize();
             UpdateBuildSettings();
-            Debug.Log("[Menus] GameLobby and CharacterCustomization scenes created and added to Build Settings.");
+            Debug.Log("[Menus] GameLobby scene created and added to Build Settings.");
         }
 
         // ------------------------------------------------------------------ scenes
@@ -62,34 +58,8 @@ namespace TomatoSlam.EditorTools
 
             var menu = new GameObject("Lobby").AddComponent<LobbyMenu>();
             menu.Build();
-            AddAccountPanel();
 
             EditorSceneManager.SaveScene(scene, LobbyPath);
-        }
-
-        public static void BuildCustomize()
-        {
-            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            Lighting();
-            Street();
-
-            var fighterPos = new Vector3(-2f, 0f, -6f);
-            var camPos = fighterPos + new Vector3(1.1f, 1.6f, -3.6f);
-            var cam = MakeCamera(camPos, fighterPos + new Vector3(1.1f, 1.15f, 0f), 50f);
-            var drift = cam.gameObject.AddComponent<MenuCameraDrift>();
-            drift.amount = new Vector3(0.08f, 0.04f, 0.05f);
-            drift.lookAmount = 0.3f;
-
-            var fighter = Fighter("PreviewFighter", fighterPos, camPos);
-            var mf = fighter.AddComponent<MenuFighter>();
-            mf.draggable = true;
-            mf.idleSway = 6f;
-
-            Crate(fighterPos + new Vector3(-1.6f, 0f, 1.4f), 20f);
-
-            new GameObject("Customize").AddComponent<CustomizeMenu>().Build();
-
-            EditorSceneManager.SaveScene(scene, CustomizePath);
         }
 
         // ------------------------------------------------------------------ pieces
@@ -133,6 +103,24 @@ namespace TomatoSlam.EditorTools
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             go.AddComponent<MeshRenderer>().sharedMaterial = mat;
             GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.BatchingStatic);
+            AddGround(street.transform);
+        }
+
+        /// <summary>The street ground is its own mesh + material (see GroundSplit); the menu needs it too.</summary>
+        public static bool AddGround(Transform street)
+        {
+            if (street.Find("Street Ground") != null) return false;
+            var mesh = AssetDatabase.LoadAssetAtPath<Mesh>("Assets/_TomatoSlam/Art/Meshes/Arena_Ground.asset");
+            var mat = AssetDatabase.LoadAssetAtPath<Material>("Assets/_TomatoSlam/Art/Materials/Ground_Street.mat");
+            if (mesh == null || mat == null) return false;
+            var go = new GameObject("Street Ground");
+            go.transform.SetParent(street, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.BatchingStatic);
+            return true;
         }
 
         static UnityEngine.Camera MakeCamera(Vector3 pos, Vector3 lookAt, float fov)
@@ -175,20 +163,12 @@ namespace TomatoSlam.EditorTools
             go.transform.SetPositionAndRotation(pos, Quaternion.Euler(0f, yaw, 0f));
         }
 
-        static void AddAccountPanel()
-        {
-            var panel = new GameObject("Account").AddComponent<AccountPanel>();
-            var bake = typeof(AccountPanel).GetMethod("BakeInEditor", BindingFlags.Instance | BindingFlags.NonPublic);
-            if (bake != null) bake.Invoke(panel, null);
-        }
-
         static void UpdateBuildSettings()
         {
             const string oldMenu = SceneDir + "/MainMenu.unity";
-            var list = EditorBuildSettings.scenes.Where(s => s.path != oldMenu && s.path != LobbyPath && s.path != CustomizePath).ToList();
+            var list = EditorBuildSettings.scenes.Where(s => s.path != oldMenu && s.path != LobbyPath).ToList();
             int at = list.FindIndex(s => s.path.EndsWith("/Loading.unity")) + 1; // right after the loading screen
             list.Insert(at, new EditorBuildSettingsScene(LobbyPath, true));
-            list.Insert(at + 1, new EditorBuildSettingsScene(CustomizePath, true));
             EditorBuildSettings.scenes = list.ToArray();
         }
     }

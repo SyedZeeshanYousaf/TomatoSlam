@@ -58,16 +58,13 @@ namespace TomatoSlam
 
         static readonly string[] Tips =
         {
-            "Hold to charge a stronger throw, release to slam!",
+            "Click to throw a tomato, hold to keep throwing!",
             "A shirt that's 100% red is out of the round.",
             "Stand next to a crate to refill your tomatoes.",
             "Missed tomatoes paint the street red... then the flood comes!",
             "Wading through tomato juice slows everyone down.",
             "Hold TAB (or the crown) to see the leaderboard.",
-            "Change your colours in CUSTOMIZE, from the lobby.",
-            "Out of tomatoes? Uncle Fumy's TOMATO SHOP has fresh ones.",
-            "Win matches to earn XP and climb from Bronze to Tomato Legend.",
-            "Make an account to keep your progress on any phone."
+            "Win matches to earn XP and climb from Bronze to Tomato Legend."
         };
 
         // The loading screen UI lives in the scene as normal objects under "Loading Canvas".
@@ -82,21 +79,10 @@ namespace TomatoSlam
         [SerializeField] CanvasGroup barGroup, rootGroup;
         AsyncOperation loading;
 
-        // Tomato SFX: thick tomato sauce bubbling for the whole bar (pitch rises a little as it fills), a big splat at 100%.
-        // Both live on the "Loading Sound" object in the scene (edit the clips there).
-        [Header("Sound")]
-        [SerializeField] AudioSource stretch;
-        [SerializeField] AudioClip splatClip;
-        [Tooltip("Little truck horn: 'beep-beep' when the truck sets off and when it arrives at 100% (replaces the splat).")]
-        [SerializeField] AudioClip hornClip;
-
         [Header("Tomato truck (drives on top of the bar)")]
         [Tooltip("The truck's wheels (they spin with the distance driven). Empty = the old rolling tomato.")]
         [SerializeField] RectTransform[] wheels;
         const float TruckY = 722f, WheelRadius = 20f;   // truck bottom (art px from the top): wheels sit on the red fill
-        bool hornedStart;
-        void OnDestroy() { MusicPlayer.Master = 1f; }   // music back to full volume after loading
-        static AudioClip Sfx(string name) => Resources.Load<AudioClip>("Splash/Sfx/" + name);
         float time, shown, lastFillWidth, tomatoAngle, tipTimer, doneTimer = -1f;
         int tipIndex;
         bool activated, fadingOut;
@@ -120,22 +106,6 @@ namespace TomatoSlam
             tipIndex = Random.Range(0, Tips.Length);
             tipText.text = Tips[tipIndex];
             SetProgress(0f);
-
-            if (splatClip == null) splatClip = Sfx("squishsplat_impact");   // fallback if not set in the scene
-            if (stretch == null)                                                // fallback if the scene object is missing
-            {
-                var clip = Sfx("loading_stretch");
-                if (clip != null) { stretch = gameObject.AddComponent<AudioSource>(); stretch.clip = clip; }
-            }
-            if (stretch != null && stretch.clip != null)
-            {
-                stretch.loop = true;          // the clip loops seamlessly if loading takes longer
-                stretch.playOnAwake = false;
-                stretch.spatialBlend = 0f;
-                stretch.volume = 0f;
-                stretch.ignoreListenerPause = true;
-                stretch.Play();
-            }
 
             if (!string.IsNullOrEmpty(nextScene))
             {
@@ -204,24 +174,8 @@ namespace TomatoSlam
         /// Saved scene: moves Bar, LOADING text and TipBoard out of "Art" into a new "UI" layer (fits the screen),
         /// keeping their positions and your edits. Does nothing if the UI layer already exists.
         /// </summary>
-        /// <summary>Adds a "Loading Sound" object (AudioSource with the Thick Sauce loop) under this object and links it and the splat clip.</summary>
-        public bool AddLoadingSoundInEditor()
-        {
-            var t = transform.Find("Loading Sound");
-            var go = t != null ? t.gameObject : new GameObject("Loading Sound");
-            go.transform.SetParent(transform, false);
-            var src = go.GetComponent<AudioSource>(); if (src == null) src = go.AddComponent<AudioSource>();
-            src.clip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_TomatoSlam/Resources/Splash/Sfx/loading_stretch.wav");
-            src.playOnAwake = false; src.loop = true; src.spatialBlend = 0f; src.volume = 0f; src.ignoreListenerPause = true;
-            var so = new UnityEditor.SerializedObject(this);
-            so.FindProperty("stretch").objectReferenceValue = src;
-            so.FindProperty("splatClip").objectReferenceValue = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_TomatoSlam/Resources/Splash/Sfx/squishsplat_impact.mp3");
-            so.ApplyModifiedPropertiesWithoutUndo();
-            return src.clip != null;
-        }
-
-        /// <summary>Turns the saved bar tomato into the tomato truck (body + 2 spinning wheels), hides the sparks,
-        /// stops the bubbling loop and sets the little horn. Returns false if the art isn't there.</summary>
+        /// <summary>Turns the saved bar tomato into the tomato truck (body + 2 spinning wheels), and hides the sparks.
+        /// Returns false if the art isn't there.</summary>
         public bool TruckInEditor()
         {
             const string dir = "Assets/_TomatoSlam/Resources/Splash/";
@@ -257,13 +211,7 @@ namespace TomatoSlam
             var so = new UnityEditor.SerializedObject(this);
             so.FindProperty("wheels").arraySize = list.Count;
             for (int i = 0; i < list.Count; i++) so.FindProperty("wheels").GetArrayElementAtIndex(i).objectReferenceValue = list[i];
-            so.FindProperty("hornClip").objectReferenceValue = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>(dir + "Sfx/Loading_TruckHorn.wav");
             so.ApplyModifiedPropertiesWithoutUndo();
-            if (stretch != null)   // the truck's engine putt-putt replaces the bubbling loop
-            {
-                stretch.clip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>(dir + "Sfx/Loading_TruckEngine.wav");
-                UnityEditor.EditorUtility.SetDirty(stretch);
-            }
             SetProgress(0.45f);
             UnityEditor.EditorUtility.SetDirty(this);
             return true;
@@ -416,18 +364,6 @@ namespace TomatoSlam
             float target = Mathf.Min(real, Mathf.Clamp01((time - 0.4f) / Mathf.Max(0.5f, minimumDuration - 0.8f)));
             shown = Mathf.MoveTowards(shown, target, dt * 0.8f);
             SetProgress(shown);
-            if (!hornedStart && time > 0.55f && hornClip != null) { hornedStart = true; UISfx.PlayClip(hornClip, 0.55f); }   // beep-beep, off we go
-
-            // Loop on the Loading Sound object (truck engine): fades in with the bar, runs a little faster as it fills, fades out at 100%.
-            if (stretch != null)
-            {
-                float want = shown < 1f && GameSettings.SoundOn ? barIn * 0.9f * UISfx.Volume / 0.7f : 0f;
-                stretch.volume = Mathf.MoveTowards(stretch.volume, want, dt * (shown < 1f ? 2f : 6f));
-                stretch.pitch = Mathf.Lerp(0.85f, 1.1f, shown);   // stays slow and thick
-                MusicPlayer.Master = shown < 1f ? 0.35f : Mathf.MoveTowards(MusicPlayer.Master, 1f, dt);   // music quieter while the sauce bubbles
-                if (shown >= 1f && stretch.volume <= 0f && stretch.isPlaying) stretch.Stop();
-            }
-
             // Sparks pulse
             float pulse = 0.9f + 0.15f * Mathf.Abs(Mathf.Sin(time * 7f));
             sparks.localScale = new Vector3(pulse, pulse, 1f);
@@ -453,9 +389,6 @@ namespace TomatoSlam
                 doneTimer = 0f;
                 loadingText.text = "¡VAMOS!";
                 loadingText.color = UIFactory.Saffron;
-                UISfx.Ding(1.12f);
-                if (hornClip != null) UISfx.PlayClip(hornClip, 0.6f, 1.08f);   // beep-beep, arrived!
-                else UISfx.PlayClip(splatClip, 0.5f);                          // (no truck horn: big tomato SPLAT)
             }
 
             if (doneTimer >= 0f)

@@ -4,7 +4,7 @@ namespace TomatoSlam
 {
     public enum Difficulty { Easy, Normal, Hard, Extreme }
 
-    /// <summary>On-screen joystick/buttons: Auto = only on phones, tablets and touch screens.</summary>
+    /// <summary>On-screen joystick/buttons: Auto = only on phones and tablets.</summary>
     public enum TouchControlsMode { Auto, On, Off }
 
     /// <summary>Player-chosen settings that survive between scenes and sessions.</summary>
@@ -22,6 +22,19 @@ namespace TomatoSlam
             }
         }
 
+        const string TeamKey = "TomatoSlam.PlayerTeam";
+
+        /// <summary>The team the player picked before the match (the bots get the other one).</summary>
+        public static Team PlayerTeam
+        {
+            get => (Team)Mathf.Clamp(PlayerPrefs.GetInt(TeamKey, (int)Team.Blue), 0, 1);
+            set
+            {
+                PlayerPrefs.SetInt(TeamKey, (int)value);
+                PlayerPrefs.Save();
+            }
+        }
+
         const string TouchKey = "TomatoSlam.TouchControls";
 
         public static TouchControlsMode TouchControls
@@ -34,10 +47,30 @@ namespace TomatoSlam
             }
         }
 
-        // ---- Settings panel: Music / Sound / Vibration (all on by default)
-        public static bool MusicOn { get => PlayerPrefs.GetInt("TomatoSlam.MusicOn", 1) == 1; set { PlayerPrefs.SetInt("TomatoSlam.MusicOn", value ? 1 : 0); PlayerPrefs.Save(); } }
-        public static bool SoundOn { get => PlayerPrefs.GetInt("TomatoSlam.SoundOn", 1) == 1; set { PlayerPrefs.SetInt("TomatoSlam.SoundOn", value ? 1 : 0); PlayerPrefs.Save(); } }
-        public static bool VibrateOn { get => PlayerPrefs.GetInt("TomatoSlam.VibrateOn", 1) == 1; set { PlayerPrefs.SetInt("TomatoSlam.VibrateOn", value ? 1 : 0); PlayerPrefs.Save(); } }
+        // ---- Options sliders: Music / Sound / Vibration, 0 = off .. 1 = full (all full by default)
+        static readonly float[] levels = { -1f, -1f, -1f };   // read once, then kept in memory (music asks every frame)
+        static readonly string[] LevelKeys = { "TomatoSlam.MusicVolume", "TomatoSlam.SoundVolume", "TomatoSlam.VibrationStrength" };
+        static readonly string[] OldSwitches = { "TomatoSlam.MusicOn", "TomatoSlam.SoundOn", "TomatoSlam.VibrateOn" };   // the ON/OFF buttons before the sliders
+
+        static float Level(int i)
+        {
+            if (levels[i] < 0f) levels[i] = Mathf.Clamp01(PlayerPrefs.GetFloat(LevelKeys[i], PlayerPrefs.GetInt(OldSwitches[i], 1)));
+            return levels[i];
+        }
+
+        static void SetLevel(int i, float value)
+        {
+            levels[i] = Mathf.Clamp01(value);
+            PlayerPrefs.SetFloat(LevelKeys[i], levels[i]);   // written to disk when the Options panel closes
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ForgetLevels() { for (int i = 0; i < levels.Length; i++) levels[i] = -1f; }
+
+        public static float MusicVolume { get => Level(0); set => SetLevel(0, value); }
+        public static float SoundVolume { get => Level(1); set => SetLevel(1, value); }
+        public static float VibrationStrength { get => Level(2); set => SetLevel(2, value); }
+        public static bool SoundOn => SoundVolume > 0.001f;
 
         public static TouchControlsMode Next(TouchControlsMode m) => (TouchControlsMode)(((int)m + 1) % 3);
 

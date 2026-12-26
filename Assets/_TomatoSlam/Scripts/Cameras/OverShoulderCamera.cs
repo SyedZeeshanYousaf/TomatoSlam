@@ -23,7 +23,7 @@ namespace TomatoSlam
         [SerializeField] float aimBlendSpeed = 6f;
 
         [Header("Look limits")]
-        [SerializeField] float minPitch = -30f;
+        [SerializeField] float minPitch = -50f;
         [SerializeField] float maxPitch = 55f;
 
         [Header("Collision & smoothing")]

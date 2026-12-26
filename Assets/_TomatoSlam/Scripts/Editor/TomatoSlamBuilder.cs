@@ -525,7 +525,7 @@ namespace TomatoSlam.EditorTools
             // Spawns with coloured pads
             Transform spawnRoot = new GameObject("SpawnPoints").transform;
             var blue = MakeSpawns(spawnRoot, "Blue", -25f, 0f, m.FlagBlue);
-            var yellow = MakeSpawns(spawnRoot, "Yellow", 25f, 180f, m.FlagYellow);
+            var white = MakeSpawns(spawnRoot, "White", 25f, 180f, m.FlagWhite);
 
             // Tomato crates
             Transform crates = new GameObject("TomatoCrates").transform;
@@ -549,7 +549,7 @@ namespace TomatoSlam.EditorTools
             cam.gameObject.AddComponent<OverShoulderCamera>();
 
             var systems = new GameObject("GameSystems");
-            systems.AddComponent<MatchManager>().Configure(fighterPrefab.GetComponent<TeamMember>(), blue, yellow);
+            systems.AddComponent<MatchManager>().Configure(fighterPrefab.GetComponent<TeamMember>(), blue, white);
             new GameObject("HUD").AddComponent<HUD>();
 
             // Street paint layer: missed tomatoes stain the ground and it fills up over the match.
@@ -644,7 +644,7 @@ namespace TomatoSlam.EditorTools
         }
 
         // ------------------------------------------------------------------ arena layout
-        // Street runs along Z (Blue spawns at -Z, Yellow at +Z). Street is x -7..7, the central plaza x -18..18 for z -9..9.
+        // Street runs along Z (Blue spawns at -Z, White at +Z). Street is x -7..7, the central plaza x -18..18 for z -9..9.
 
         static void BuildBuildings(Transform env, Mats m)
         {
